@@ -249,6 +249,16 @@ export function getTemplates(tr: TranslateFn = defaultTranslate): Template[] {
       ],
     },
     {
+      id: 'soundboard',
+      name: 'Soundboard SFX',
+      about: 'Prebuilt sound effects pads with live MyInstants.com browser & 1-click MP3 download.',
+      category: 'media',
+      recommendedGrid: '12x6',
+      widgets: [
+        widget('soundboard', [0, 0, 12, 6], { output: 'both', columns: 4 }),
+      ],
+    },
+    {
       id: 'media-visualizer',
       name: tr('Média a vizualizér'),
       about: tr('Přehrávač PhoneBox, audio vizualizér a tlačítka přehrávání.'),

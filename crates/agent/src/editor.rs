@@ -42,6 +42,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/devices/{id}", axum::routing::delete(forget_device))
         .route("/api/assets", get(list_assets))
         .route("/api/assets/{*path}", put(upload_asset).delete(delete_asset))
+        .route("/api/sounds/myinstants", get(server::sounds_myinstants))
+        .route("/api/sounds/import", post(server::sounds_import))
         .route("/user/{*path}", get(server::user_file))
         .fallback(page)
         .layer(DefaultBodyLimit::max(MAX_UPLOAD))
@@ -330,7 +332,7 @@ async fn list_assets(State(app): State<Arc<App>>) -> Response {
 
 async fn upload_asset(State(app): State<Arc<App>>, Path(path): Path<String>, body: Bytes) -> Response {
     let Some(rel) = server::safe_relative(&path).filter(|_| server::asset_kind(&path).is_some()) else {
-        return failure(StatusCode::BAD_REQUEST, "only images and fonts can be stored");
+        return failure(StatusCode::BAD_REQUEST, "only images, fonts, and audio files can be stored");
     };
     let target = app.assets_dir().join(rel);
     let written = async {

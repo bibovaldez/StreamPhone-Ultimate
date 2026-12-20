@@ -5,11 +5,11 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, Path, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use axum::Router;
+use axum::routing::{get, post};
+use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::spawn_blocking;
@@ -27,6 +27,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/art/{id}", get(art))
         .route("/user/{*path}", get(user_file))
         .route("/discord/avatar/{key}", get(discord_avatar))
+        .route("/api/sounds/myinstants", get(sounds_myinstants))
+        .route("/api/sounds/import", post(sounds_import))
         .fallback(static_file)
         .with_state(app)
 }
@@ -208,17 +210,35 @@ async fn client(socket: WebSocket, app: Arc<App>, remote: Option<std::net::IpAdd
 
 async fn execute(app: &Arc<App>, action: Action) -> Result<(), String> {
     tracing::info!("action: {action:?}");
-    let outcome = match app
-        .tools
-        .handle(app, &action)
-        .or_else(|| app.ai.handle(app, &action))
-        .or_else(|| app.notifications.handle(app, &action))
-    {
-        Some(outcome) => outcome,
-        None => match spawn_blocking(move || actions::run(&action)).await {
+    let outcome = match &action {
+        Action::SoundPlay { file, preset, volume } => {
+            let assets_dir = app.assets_dir();
+            let file = file.clone();
+            let preset = preset.clone();
+            let vol = volume.unwrap_or(0.85);
+            match spawn_blocking(move || crate::soundboard::play(&assets_dir, file.as_deref(), preset.as_deref(), vol)).await {
+                Ok(Ok(())) => Ok(()),
+                Ok(Err(err)) => Err(format!("{err:#}")),
+                Err(_) => Err("sound playback failed".to_owned()),
+            }
+        }
+        Action::SoundStop => match spawn_blocking(crate::soundboard::stop_all).await {
             Ok(Ok(())) => Ok(()),
             Ok(Err(err)) => Err(format!("{err:#}")),
-            Err(_) => Err("the action crashed".to_owned()),
+            Err(_) => Err("sound stop failed".to_owned()),
+        },
+        _ => match app
+            .tools
+            .handle(app, &action)
+            .or_else(|| app.ai.handle(app, &action))
+            .or_else(|| app.notifications.handle(app, &action))
+        {
+            Some(outcome) => outcome,
+            None => match spawn_blocking(move || actions::run(&action)).await {
+                Ok(Ok(())) => Ok(()),
+                Ok(Err(err)) => Err(format!("{err:#}")),
+                Err(_) => Err("the action crashed".to_owned()),
+            },
         },
     };
     if let Err(err) = &outcome {
@@ -252,12 +272,47 @@ pub fn safe_relative(path: &str) -> Option<&std::path::Path> {
     (plain && !path.is_empty() && !path.contains(':')).then_some(rel)
 }
 
-/// `"image"` or `"font"` for files the assets folder may hold, by extension.
+/// `"image"`, `"font"`, or `"audio"` for files the assets folder may hold, by extension.
 pub fn asset_kind(path: &str) -> Option<&'static str> {
     match mime_guess::from_path(path).first()?.type_().as_str() {
         "image" => Some("image"),
         "font" => Some("font"),
+        "audio" => Some("audio"),
         _ => None,
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct MyInstantsQuery {
+    #[serde(default)]
+    pub q: Option<String>,
+    #[serde(default)]
+    pub region: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct ImportSoundBody {
+    pub url: String,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+pub async fn sounds_myinstants(Query(query): Query<MyInstantsQuery>) -> Response {
+    let q = query.q;
+    let region = query.region;
+    match spawn_blocking(move || crate::soundboard::browse_myinstants(q.as_deref(), region.as_deref())).await {
+        Ok(Ok(items)) => Json(serde_json::json!({ "items": items })).into_response(),
+        Ok(Err(err)) => (StatusCode::BAD_GATEWAY, Json(serde_json::json!({ "error": format!("{err:#}") }))).into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": "browse failed" }))).into_response(),
+    }
+}
+
+pub async fn sounds_import(State(app): State<Arc<App>>, Json(body): Json<ImportSoundBody>) -> Response {
+    let assets_dir = app.assets_dir();
+    match spawn_blocking(move || crate::soundboard::import_sound(&assets_dir, &body.url, body.name.as_deref())).await {
+        Ok(Ok((file, name))) => Json(serde_json::json!({ "file": file, "name": name })).into_response(),
+        Ok(Err(err)) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": format!("{err:#}") }))).into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": "import failed" }))).into_response(),
     }
 }
 

@@ -15,6 +15,7 @@ import Notifications from './Notifications.svelte';
 import Notificator from './Notificator.svelte';
 import Processes from './Processes.svelte';
 import QuickControls from './QuickControls.svelte';
+import Soundboard from './Soundboard.svelte';
 import System from './System.svelte';
 import SystemMetrics from './SystemMetrics.svelte';
 import Taskbar from './Taskbar.svelte';
@@ -44,6 +45,7 @@ export const widgets: Record<string, Component<{ def: WidgetDef; grid?: { cols: 
   notifications: Notifications,
   notificator: Notificator,
   processes: Processes,
+  soundboard: Soundboard,
   system: System,
   taskbar: Taskbar,
   timer: Timer,

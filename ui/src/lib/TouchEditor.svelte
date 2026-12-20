@@ -85,6 +85,7 @@
     { type: 'clock', name: 'Digital Clock', w: 4, h: 4, desc: 'Large clock & date' },
     { type: 'weather', name: 'Weather', w: 4, h: 3, desc: 'Live temperature & forecast' },
     { type: 'media', name: 'Music Player', w: 5, h: 4, desc: 'Album art, sessions & volume' },
+    { type: 'soundboard', name: 'Soundboard SFX', w: 12, h: 6, desc: 'Prebuilt SFX pads + MyInstants downloader' },
     { type: 'visualizer', name: 'Audio Visualizer', w: 6, h: 3, desc: 'Live spectrum, wave & glow' },
     { type: 'metrics', name: 'CPU/GPU/RAM/Net', w: 6, h: 4, desc: '4-in-1 live stats + sparklines' },
     { type: 'notifications', name: 'Notifications Hub', w: 6, h: 6, desc: 'Messaging & app alerts' },

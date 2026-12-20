@@ -47,7 +47,9 @@ export type Action =
   | { do: 'process.switch'; name: string }
   | { do: 'window.focus'; hwnd: number }
   | { do: 'window.close'; hwnd: number }
-  | { do: 'ai.decide'; request: number; allow: boolean };
+  | { do: 'ai.decide'; request: number; allow: boolean }
+  | { do: 'sound.play'; file?: string; preset?: string; volume?: number }
+  | { do: 'sound.stop' };
 
 export interface DiscoveredApp {
   name: string;

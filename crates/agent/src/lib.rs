@@ -22,6 +22,7 @@ mod platform;
 mod protocol;
 mod providers;
 mod server;
+mod soundboard;
 mod tls;
 mod tools;
 mod weather;

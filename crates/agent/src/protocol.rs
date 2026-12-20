@@ -171,6 +171,19 @@ pub enum Action {
     /// Answers a Claude Code permission question shown on the phone.
     #[serde(rename = "ai.decide")]
     AiDecide { request: u64, allow: bool },
+    /// Plays a local soundboard audio file or built-in synthesized preset on PC speakers.
+    #[serde(rename = "sound.play")]
+    SoundPlay {
+        #[serde(default)]
+        file: Option<String>,
+        #[serde(default)]
+        preset: Option<String>,
+        #[serde(default)]
+        volume: Option<f32>,
+    },
+    /// Stops all currently playing soundboard clips on PC speakers.
+    #[serde(rename = "sound.stop")]
+    SoundStop,
 }
 
 impl Action {
