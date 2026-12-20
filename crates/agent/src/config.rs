@@ -99,10 +99,10 @@ impl Config {
     /// Ending processes from the phone is allowed while a process list is on
     /// some page and has not switched it off (`"kill": false`).
     pub fn allows_kill(&self) -> bool {
-        self.pages
-            .iter()
-            .flat_map(|p| &p.widgets)
-            .any(|w| w.kind == "processes" && w.config.get("kill").and_then(Value::as_bool) != Some(false))
+        self.pages.iter().flat_map(|p| &p.widgets).any(|w| {
+            matches!(w.kind.as_str(), "processes" | "top-cpu" | "top-ram")
+                && w.config.get("kill").and_then(Value::as_bool) != Some(false)
+        })
     }
 
     /// How many seconds a Claude Code permission question waits for an answer

@@ -2,7 +2,9 @@
 //! subscribers, so an unused widget costs nothing.
 
 use std::collections::hash_map::DefaultHasher;
+use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
+use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -11,16 +13,23 @@ use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
 use crate::platform;
-use crate::protocol::{DiskStats, SystemStats};
+use crate::protocol::{DiskStats, LatencyStats, SystemStats};
 use crate::App;
 
 pub const SYSTEM_STATS: &str = "system.stats";
+pub const SYSTEM_LATENCY: &str = "system.latency";
+pub const SYSTEM_WIFI: &str = "system.wifi";
+pub const SYSTEM_FANS: &str = "system.fans";
+pub const SYSTEM_NOTIFY: &str = "system.notify";
 pub const MEDIA_NOW: &str = "media.now";
 pub const AUDIO_VOLUME: &str = "audio.volume";
 
 pub fn spawn(app: Arc<App>) {
     tokio::spawn(system_loop(app.clone()));
-    tokio::spawn(media_loop(app));
+    tokio::spawn(media_loop(app.clone()));
+    tokio::spawn(latency_loop(app.clone()));
+    tokio::spawn(wifi_loop(app.clone()));
+    tokio::spawn(fans_loop(app));
 }
 
 async fn system_loop(app: Arc<App>) {
@@ -206,5 +215,107 @@ async fn media_loop(app: Arc<App>) {
         }
 
         app.hub.publish(MEDIA_NOW, &media);
+    }
+}
+
+/// Real internet TCP latency monitor (measures real RTT to Cloudflare 1.1.1.1:443 / Google 8.8.8.8:443).
+async fn latency_loop(app: Arc<App>) {
+    let mut window: VecDeque<Option<f32>> = VecDeque::with_capacity(20);
+    loop {
+        sleep(Duration::from_secs(2)).await;
+        if !app.hub.has_subscribers(SYSTEM_LATENCY) {
+            window.clear();
+            continue;
+        }
+        let target = app
+            .config
+            .read()
+            .unwrap()
+            .extra
+            .get("pingTarget")
+            .and_then(|v| v.as_str())
+            .unwrap_or("1.1.1.1:443")
+            .to_owned();
+        let probe_target = target.clone();
+        let sample = spawn_blocking(move || {
+            let addr = probe_target.parse::<std::net::SocketAddr>().ok().or_else(|| "1.1.1.1:443".parse().ok())?;
+            let start = Instant::now();
+            match TcpStream::connect_timeout(&addr, Duration::from_millis(1800)) {
+                Ok(_) => Some((start.elapsed().as_secs_f32() * 10000.0).round() / 10.0),
+                Err(_) => None,
+            }
+        })
+        .await
+        .ok()
+        .flatten();
+
+        if window.len() >= 20 {
+            window.pop_front();
+        }
+        window.push_back(sample);
+
+        let ok_vals: Vec<f32> = window.iter().filter_map(|&v| v).collect();
+        let total = window.len().max(1) as f32;
+        let loss_pct = (((window.len() - ok_vals.len()) as f32 / total) * 1000.0).round() / 10.0;
+        let min_ms = ok_vals.iter().copied().reduce(f32::min);
+        let avg_ms = if ok_vals.is_empty() {
+            None
+        } else {
+            Some(((ok_vals.iter().sum::<f32>() / ok_vals.len() as f32) * 10.0).round() / 10.0)
+        };
+        let jitter_ms = if ok_vals.len() >= 2 {
+            let diffs: f32 = ok_vals.windows(2).map(|w| (w[1] - w[0]).abs()).sum();
+            Some(((diffs / (ok_vals.len() - 1) as f32) * 10.0).round() / 10.0)
+        } else {
+            None
+        };
+        let quality = match sample {
+            None => "Offline",
+            Some(ms) if ms < 35.0 && loss_pct == 0.0 => "Excellent",
+            Some(ms) if ms < 80.0 && loss_pct < 5.0 => "Good",
+            Some(ms) if ms < 150.0 => "Fair",
+            Some(_) => "Poor",
+        }
+        .to_owned();
+
+        app.hub.publish(
+            SYSTEM_LATENCY,
+            &LatencyStats {
+                host: target.split(':').next().unwrap_or("1.1.1.1").to_owned(),
+                ping_ms: sample,
+                min_ms,
+                avg_ms,
+                jitter_ms,
+                loss_pct,
+                quality,
+                online: sample.is_some(),
+            },
+        );
+    }
+}
+
+/// Real Windows Wi-Fi signal monitor (`netsh wlan show interfaces`), polled only while subscribed.
+async fn wifi_loop(app: Arc<App>) {
+    loop {
+        sleep(Duration::from_secs(3)).await;
+        if !app.hub.has_subscribers(SYSTEM_WIFI) {
+            continue;
+        }
+        if let Ok(stats) = spawn_blocking(platform::wifi_stats).await {
+            app.hub.publish(SYSTEM_WIFI, &stats);
+        }
+    }
+}
+
+/// Real fan speed monitor (NVIDIA / LibreHardwareMonitor / OpenHardwareMonitor / Win32_Fan), polled only while subscribed.
+async fn fans_loop(app: Arc<App>) {
+    loop {
+        sleep(Duration::from_secs(4)).await;
+        if !app.hub.has_subscribers(SYSTEM_FANS) {
+            continue;
+        }
+        if let Ok(fans) = spawn_blocking(platform::fan_stats).await {
+            app.hub.publish(SYSTEM_FANS, &fans);
+        }
     }
 }

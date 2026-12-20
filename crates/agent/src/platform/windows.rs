@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::{expand_env, MediaCmd};
-use crate::protocol::{BatteryStats, DiscoveredApp, GpuStats, MediaNow, MediaSessionInfo, Volume};
+use crate::protocol::{BatteryStats, DiscoveredApp, FanReading, GpuStats, MediaNow, MediaSessionInfo, Volume, WifiStats};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -352,7 +352,141 @@ pub fn battery_stats() -> Option<BatteryStats> {
         percent: status.BatteryLifePercent,
         charging: (status.BatteryFlag & 8) != 0,
         ac_connected: status.ACLineStatus == 1,
+        remaining_secs: (status.BatteryLifeTime != u32::MAX && status.BatteryLifeTime > 0).then_some(status.BatteryLifeTime),
     })
+}
+
+/// Real fan speed sensors: NVIDIA GPU fan % via `nvidia-smi`, plus LibreHardwareMonitor / OpenHardwareMonitor / Win32_Fan if exposed.
+/// Never fabricates RPM values.
+pub fn fan_stats() -> Vec<FanReading> {
+    let mut fans = Vec::new();
+    if let Ok(out) = Command::new("nvidia-smi")
+        .args(["--query-gpu=name,fan.speed", "--format=csv,noheader,nounits"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                let parts: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
+                if parts.len() >= 2 {
+                    if let Ok(pct) = parts[1].parse::<u8>() {
+                        fans.push(FanReading {
+                            name: format!("{} Fan", parts[0]),
+                            rpm: None,
+                            pct: Some(pct.min(100)),
+                            source: "NVIDIA".to_owned(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // Check LibreHardwareMonitor / OpenHardwareMonitor WMI namespaces (if installed) and Win32_Fan.
+    let ps_script = concat!(
+        "$out = @(); ",
+        "foreach ($ns in @('root/LibreHardwareMonitor','root/OpenHardwareMonitor')) { ",
+        "  try { ",
+        "    Get-CimInstance -Namespace $ns -ClassName Sensor -Filter \"SensorType='Fan'\" -ErrorAction Stop | ForEach-Object { ",
+        "      if ($_.Value -ne $null) { $out += \"$($_.Name)|$([int]$_.Value)|$ns\" } ",
+        "    } ",
+        "  } catch {} ",
+        "}; ",
+        "if ($out.Count -eq 0) { ",
+        "  try { ",
+        "    Get-CimInstance -ClassName Win32_Fan -ErrorAction Stop | ForEach-Object { ",
+        "      if ($_.DesiredSpeed -gt 0) { $out += \"$($_.Name)|$($_.DesiredSpeed)|WMI\" } ",
+        "    } ",
+        "  } catch {} ",
+        "}; ",
+        "$out -join \"`n\""
+    );
+    if let Ok(out) = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps_script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                let parts: Vec<&str> = line.split('|').map(|s| s.trim()).collect();
+                if parts.len() >= 3 {
+                    if let Ok(rpm) = parts[1].parse::<u32>() {
+                        let source = if parts[2].contains("Libre") {
+                            "LibreHardwareMonitor"
+                        } else if parts[2].contains("Open") {
+                            "OpenHardwareMonitor"
+                        } else {
+                            "WMI"
+                        };
+                        fans.push(FanReading {
+                            name: parts[0].to_owned(),
+                            rpm: Some(rpm),
+                            pct: None,
+                            source: source.to_owned(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    fans
+}
+
+/// Real Windows Wi-Fi interface stats parsed from `netsh wlan show interfaces`.
+pub fn wifi_stats() -> WifiStats {
+    let empty = WifiStats {
+        connected: false,
+        adapter: None,
+        ssid: None,
+        signal_pct: None,
+        rx_mbps: None,
+        tx_mbps: None,
+        radio: None,
+        channel: None,
+        state: "disconnected".to_owned(),
+    };
+    let Ok(out) = Command::new("netsh")
+        .args(["wlan", "show", "interfaces"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    else {
+        return empty;
+    };
+    if !out.status.success() {
+        return WifiStats { state: "unavailable".to_owned(), ..empty };
+    }
+
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut stats = empty;
+    for line in text.lines() {
+        let Some((k, v)) = line.split_once(':') else { continue };
+        let key = k.trim().to_ascii_lowercase();
+        let val = v.trim();
+        if val.is_empty() {
+            continue;
+        }
+        if key == "name" && stats.adapter.is_none() {
+            stats.adapter = Some(val.to_owned());
+        } else if key == "state" {
+            stats.state = val.to_ascii_lowercase();
+            stats.connected = stats.state == "connected";
+        } else if key == "ssid" && !key.contains("bssid") {
+            stats.ssid = Some(val.to_owned());
+        } else if key == "radio type" {
+            stats.radio = Some(val.to_owned());
+        } else if key == "channel" {
+            stats.channel = Some(val.to_owned());
+        } else if key.starts_with("receive rate") {
+            stats.rx_mbps = val.split_whitespace().next().and_then(|n| n.parse::<f32>().ok());
+        } else if key.starts_with("transmit rate") {
+            stats.tx_mbps = val.split_whitespace().next().and_then(|n| n.parse::<f32>().ok());
+        } else if key == "signal" {
+            stats.signal_pct = val.trim_end_matches('%').trim().parse::<u8>().ok().map(|p| p.min(100));
+        }
+    }
+    stats
 }
 
 /// Real GPU telemetry. Prefers `nvidia-smi` for NVIDIA GPUs (usage, temp, VRAM).

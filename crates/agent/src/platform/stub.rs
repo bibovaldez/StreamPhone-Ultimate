@@ -3,7 +3,7 @@
 use anyhow::{bail, Result};
 
 use super::MediaCmd;
-use crate::protocol::{BatteryStats, DiscoveredApp, GpuStats, MediaNow, Volume};
+use crate::protocol::{BatteryStats, DiscoveredApp, FanReading, GpuStats, MediaNow, Volume, WifiStats};
 
 pub fn media_now() -> Result<Option<MediaNow>> {
     Ok(None)
@@ -51,6 +51,24 @@ pub fn battery_stats() -> Option<BatteryStats> {
 
 pub fn gpu_stats() -> Option<GpuStats> {
     None
+}
+
+pub fn fan_stats() -> Vec<FanReading> {
+    Vec::new()
+}
+
+pub fn wifi_stats() -> WifiStats {
+    WifiStats {
+        connected: false,
+        adapter: None,
+        ssid: None,
+        signal_pct: None,
+        rx_mbps: None,
+        tx_mbps: None,
+        radio: None,
+        channel: None,
+        state: "unavailable".to_owned(),
+    }
 }
 
 pub fn launch(_target: &str, _args: Option<&str>) -> Result<()> {

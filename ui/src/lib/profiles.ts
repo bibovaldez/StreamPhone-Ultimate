@@ -88,9 +88,10 @@ export const BUILTIN_PROFILES: ProfileDef[] = [
         id: 'gaming-main',
         name: 'Gaming Deck',
         widgets: [
-          { id: 'gam-sys', type: 'system', x: 0, y: 0, w: 4, h: 4 },
-          { id: 'gam-media', type: 'media', x: 4, y: 0, w: 5, h: 4 },
-          { id: 'gam-clock', type: 'clock', x: 9, y: 0, w: 3, h: 4 },
+          { id: 'gam-metrics', type: 'metrics', x: 0, y: 0, w: 5, h: 4 },
+          { id: 'gam-media', type: 'media', x: 5, y: 0, w: 4, h: 4 },
+          { id: 'gam-lat', type: 'latency', x: 9, y: 0, w: 3, h: 2 },
+          { id: 'gam-fans', type: 'fans', x: 9, y: 2, w: 3, h: 2 },
           {
             id: 'gam-deck',
             type: 'deck',
@@ -124,8 +125,8 @@ export const BUILTIN_PROFILES: ProfileDef[] = [
         id: 'music-main',
         name: 'Music Studio',
         widgets: [
-          { id: 'mus-media', type: 'media', x: 0, y: 0, w: 8, h: 4 },
-          { id: 'mus-clock', type: 'clock', x: 8, y: 0, w: 4, h: 4 },
+          { id: 'mus-media', type: 'media', x: 0, y: 0, w: 6, h: 4 },
+          { id: 'mus-vis', type: 'visualizer', x: 6, y: 0, w: 6, h: 4 },
           {
             id: 'mus-deck',
             type: 'deck',

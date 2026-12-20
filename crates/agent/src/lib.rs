@@ -5,6 +5,7 @@
 mod actions;
 mod ai;
 mod adb;
+mod audio_vis;
 mod cli;
 mod config;
 mod discord;
@@ -229,6 +230,7 @@ pub async fn serve(options: Options, ready: Option<tokio::sync::oneshot::Sender<
     tracing::info!("images and fonts: {}", app.assets_dir().display());
 
     providers::spawn(app.clone());
+    audio_vis::spawn(app.clone());
     tools::spawn(app.clone());
     ai::spawn(app.clone());
     models::spawn(app.clone());

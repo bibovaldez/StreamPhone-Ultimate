@@ -47,6 +47,17 @@
       setTimeout(() => failed === name && (failed = null), 1200);
     }
   }
+
+  async function focusApp(e: Event, name: string) {
+    e.stopPropagation();
+    buzz();
+    armed = null;
+    const res = await conn.action({ do: 'process.switch', name });
+    if (!res.ok) {
+      failed = name;
+      setTimeout(() => failed === name && (failed = null), 1200);
+    }
+  }
 </script>
 
 <div class="card procs">
@@ -62,7 +73,12 @@
           {title(row.name)}{#if row.count > 1}<small>{row.count}</small>{/if}
         </span>
         {#if armed === row.name}
-          <button class="end" onclick={(e) => end(e, row.name)}>{t('Ukončit')}</button>
+          <div class="row-acts">
+            <button class="sw" onclick={(e) => focusApp(e, row.name)}>Switch</button>
+            {#if canKill && row.killable}
+              <button class="end" onclick={(e) => end(e, row.name)}>{t('Ukončit')}</button>
+            {/if}
+          </div>
         {:else}
           <span class="mem">{size(row.mem)}</span>
           <span class="cpu">{number(row.cpu, 1)} %</span>
@@ -144,6 +160,21 @@
   }
   .failed {
     animation: shake 0.3s;
+  }
+  .row-acts {
+    display: inline-flex;
+    gap: 1vmin;
+    flex: none;
+  }
+  .sw {
+    flex: none;
+    height: 5vmin;
+    padding: 0 2vmin;
+    border-radius: 3vmin;
+    background: var(--accent);
+    color: #000;
+    font-weight: 700;
+    font-size: 2.6vmin;
   }
   .end {
     flex: none;

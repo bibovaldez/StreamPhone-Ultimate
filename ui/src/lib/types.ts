@@ -34,6 +34,7 @@ export type Action =
   | { do: 'todo.remove'; id: number }
   | { do: 'todo.clear_done' }
   | { do: 'process.kill'; name: string }
+  | { do: 'process.switch'; name: string }
   | { do: 'ai.decide'; request: number; allow: boolean };
 
 export interface DiscoveredApp {
@@ -252,6 +253,53 @@ export interface BatteryStats {
   percent: number;
   charging: boolean;
   acConnected: boolean;
+  remainingSecs?: number | null;
+}
+
+export interface AudioSpectrum {
+  bars: number[];
+  wave: number[];
+  peak: number;
+  active: boolean;
+}
+
+export interface FanReading {
+  name: string;
+  rpm?: number | null;
+  pct?: number | null;
+  source: string;
+}
+
+export interface LatencyStats {
+  host: string;
+  pingMs?: number | null;
+  minMs?: number | null;
+  avgMs?: number | null;
+  jitterMs?: number | null;
+  lossPct: number;
+  quality: string;
+  online: boolean;
+}
+
+export interface WifiStats {
+  connected: boolean;
+  adapter?: string | null;
+  ssid?: string | null;
+  signalPct?: number | null;
+  rxMbps?: number | null;
+  txMbps?: number | null;
+  radio?: string | null;
+  channel?: string | null;
+  state: string;
+}
+
+export interface PhoneNotification {
+  id: number;
+  title: string;
+  body: string;
+  level: 'info' | 'ok' | 'warn' | 'bad' | string;
+  sound?: string | null;
+  ts: number;
 }
 
 export interface SystemStats {

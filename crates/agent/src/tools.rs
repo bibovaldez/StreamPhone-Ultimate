@@ -256,8 +256,18 @@ impl Tools {
                 Ok(())
             })),
             Action::ProcessKill { name } => Some(self.kill(app, name)),
+            Action::ProcessSwitch { name } => Some(self.switch(name)),
             _ => None,
         }
+    }
+
+    fn switch(&self, name: &str) -> Result<(), String> {
+        let known = self.listed.lock().unwrap().contains_key(name);
+        if !known {
+            return Err("process is not listed".to_owned());
+        }
+        let stem = name.strip_suffix(".exe").or_else(|| name.strip_suffix(".EXE")).unwrap_or(name);
+        crate::platform::app_switch(stem).map_err(|e| format!("{e:#}"))
     }
 
     fn kill(&self, app: &App, name: &str) -> Result<(), String> {

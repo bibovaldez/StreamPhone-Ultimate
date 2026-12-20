@@ -136,6 +136,9 @@ pub enum Action {
     /// Ends every process of that name, if the process list showed it.
     #[serde(rename = "process.kill")]
     ProcessKill { name: String },
+    /// Brings a listed running application's window to the foreground.
+    #[serde(rename = "process.switch")]
+    ProcessSwitch { name: String },
     /// Answers a Claude Code permission question shown on the phone.
     #[serde(rename = "ai.decide")]
     AiDecide { request: u64, allow: bool },
@@ -184,6 +187,66 @@ pub struct BatteryStats {
     pub percent: u8,
     pub charging: bool,
     pub ac_connected: bool,
+    pub remaining_secs: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioSpectrum {
+    /// 24 logarithmic frequency bands normalized 0.0..=1.0.
+    pub bars: Vec<f32>,
+    /// 32-point real-time waveform snapshot (-1.0..=1.0).
+    pub wave: Vec<f32>,
+    pub peak: f32,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FanReading {
+    pub name: String,
+    pub rpm: Option<u32>,
+    pub pct: Option<u8>,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LatencyStats {
+    pub host: String,
+    pub ping_ms: Option<f32>,
+    pub min_ms: Option<f32>,
+    pub avg_ms: Option<f32>,
+    pub jitter_ms: Option<f32>,
+    pub loss_pct: f32,
+    pub quality: String,
+    pub online: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WifiStats {
+    pub connected: bool,
+    pub adapter: Option<String>,
+    pub ssid: Option<String>,
+    pub signal_pct: Option<u8>,
+    pub rx_mbps: Option<f32>,
+    pub tx_mbps: Option<f32>,
+    pub radio: Option<String>,
+    pub channel: Option<String>,
+    pub state: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneNotification {
+    pub id: u64,
+    pub title: String,
+    pub body: String,
+    pub level: String,
+    #[serde(default)]
+    pub sound: Option<String>,
+    pub ts: u64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

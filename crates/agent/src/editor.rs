@@ -27,6 +27,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/reset", post(reset_config))
         .route("/api/hook", post(hook))
         .route("/api/event", post(event))
+        .route("/api/notify", post(push_notify))
         .route("/api/info", get(info))
         .route("/api/apps", get(discovered_apps))
         .route("/api/pairing", get(pairing_info).post(pairing_renew))
@@ -112,6 +113,28 @@ async fn hook(State(app): State<Arc<App>>, Json(mut body): Json<Value>) -> Respo
 /// A state reported by any tool or script (`streamphone-agent report`).
 async fn event(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
     app.ai.report(&app, body).await;
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Pushes a real-time notification + optional phone chime to connected dashboards (`POST /api/notify`).
+async fn push_notify(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let title = body.get("title").and_then(Value::as_str).unwrap_or("StreamPhone Alert").chars().take(80).collect();
+    let msg = body.get("body").and_then(Value::as_str).unwrap_or("").chars().take(240).collect();
+    let level = body.get("level").and_then(Value::as_str).unwrap_or("info").to_owned();
+    let sound = body.get("sound").and_then(Value::as_str).map(ToOwned::to_owned);
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let payload = crate::protocol::PhoneNotification {
+        id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
+        title,
+        body: msg,
+        level,
+        sound,
+        ts,
+    };
+    app.hub.publish(crate::providers::SYSTEM_NOTIFY, &payload);
     StatusCode::NO_CONTENT.into_response()
 }
 

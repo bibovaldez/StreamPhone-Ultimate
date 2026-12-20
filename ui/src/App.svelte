@@ -4,7 +4,10 @@
   import Offline from './lib/Offline.svelte';
   import Backdrop from './lib/Backdrop.svelte';
   import Overlay from './lib/Overlay.svelte';
+  import AlertBanner from './lib/AlertBanner.svelte';
+  import { alerts, type AlertLevel, type ToneKind } from './lib/alerts.svelte';
   import TouchEditor from './lib/TouchEditor.svelte';
+  import type { PhoneNotification } from './lib/types';
   import { Pencil } from '@lucide/svelte';
   import { keepAwake } from './lib/awake';
   import { setLanguage } from './lib/i18n.svelte';
@@ -145,6 +148,20 @@
 
   // Keep the phone's screen on while the dashboard is visible.
   $effect(() => keepAwake());
+
+  // Listen for PC-pushed notifications (`POST /api/notify`) and trigger pop-ups + phone sound chimes.
+  $effect(() => conn.subscribe('system.notify'));
+  let lastNotifId = 0;
+  $effect(() => {
+    const n = conn.data['system.notify'] as PhoneNotification | undefined;
+    if (!n || n.id === lastNotifId) return;
+    lastNotifId = n.id;
+    const validLevels: AlertLevel[] = ['info', 'ok', 'warn', 'bad'];
+    const level = validLevels.includes(n.level as AlertLevel) ? (n.level as AlertLevel) : 'info';
+    const validTones: ToneKind[] = ['chime', 'cyber', 'bell', 'alert', 'alarm'];
+    const tone = n.sound && validTones.includes(n.sound as ToneKind) ? (n.sound as ToneKind) : undefined;
+    alerts.push({ title: n.title, body: n.body, level, source: 'PC', tone });
+  });
 </script>
 
 <svelte:window onkeydown={onKey} onmessage={onMessage} />
@@ -193,6 +210,10 @@
     <div class="night red"></div>
   {/if}
   <div class="night" style="background:rgba(0,0,0,{Math.min(0.95, Math.max(0, night.dim ?? 0.5))})"></div>
+{/if}
+
+{#if !inIframe}
+  <AlertBanner />
 {/if}
 
 {#if conn.status !== 'online'}
