@@ -24,11 +24,14 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.net.http.SslCertificate;
+import android.net.http.SslError;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -48,6 +51,12 @@ import java.net.InetAddress;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.cert.X509Certificate;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +76,7 @@ public class MainActivity extends Activity {
     private static final String USB = "http://localhost:47800/";
     private static final String PREFS = "streamphone";
     private static final String KEY_WIFI = "wifi";
+    private static final String KEY_TLS_FP = "tls_fp";
     private static final String KEY_CRASH = "crash";
     private static final String KEY_UPDATE_CHECKED = "update_checked";
     private static final String KEY_UPDATE_SKIP = "update_skip";
@@ -214,6 +224,18 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onReceivedSslError(WebView v, SslErrorHandler handler, SslError error) {
+                String pinned = prefs.getString(KEY_TLS_FP, null);
+                String actual = certSha256(error.getCertificate());
+                if (pinned != null && actual != null && pinned.equalsIgnoreCase(actual)) {
+                    handler.proceed();
+                } else {
+                    handler.cancel();
+                    lost();
+                }
+            }
+
+            @Override
             public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
                 // The system killed the page's process (low memory, a WebView
                 // bug). Left unhandled this closes the whole app; start over
@@ -249,6 +271,39 @@ public class MainActivity extends Activity {
         web.loadUrl(url);
     }
 
+    private final Map<String, String> discoveredFingerprints = new LinkedHashMap<>();
+
+    /** Computes lowercase SHA-256 hex digest of a WebView SslCertificate. */
+    private static String certSha256(SslCertificate cert) {
+        if (cert == null) return null;
+        try {
+            byte[] der = null;
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                X509Certificate x509 = cert.getX509Certificate();
+                if (x509 != null) der = x509.getEncoded();
+            }
+            if (der == null) {
+                Bundle b = SslCertificate.saveState(cert);
+                der = b.getByteArray("x509-certificate");
+            }
+            if (der == null) return null;
+            return sha256Hex(der);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) sb.append(String.format(Locale.US, "%02x", b & 0xff));
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     // ---- finding the PC -------------------------------------------------------
 
     /** Tries the cable, then the paired Wi-Fi address; keeps trying until one answers. */
@@ -257,6 +312,7 @@ public class MainActivity extends Activity {
         final List<String> candidates = new ArrayList<>();
         candidates.add(USB);
         String wifi = prefs.getString(KEY_WIFI, null);
+        String pinnedFp = prefs.getString(KEY_TLS_FP, null);
         if (wifi != null) candidates.add(wifi);
 
         setup.setVisibility(View.VISIBLE);
@@ -266,7 +322,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             String found = null;
             for (String candidate : candidates) {
-                if (answers(candidate)) {
+                if (answers(candidate, pinnedFp)) {
                     found = candidate;
                     break;
                 }
@@ -274,7 +330,7 @@ public class MainActivity extends Activity {
             final String base = found;
             // Nothing known answered: look around the network, like a display
             // app listing the screens it can see.
-            final Map<String, String> around = base == null ? lookAround() : new LinkedHashMap<>();
+            final Map<String, String> around = base == null ? lookAround(discoveredFingerprints) : new LinkedHashMap<>();
             main.post(() -> {
                 if (mine != search || isFinishing()) return;
                 listComputers(around);
@@ -293,9 +349,9 @@ public class MainActivity extends Activity {
     /**
      * Asks the local network who is a StreamPhone computer: one broadcast,
      * every agent with Wi-Fi switched on answers with its name and port.
-     * Returns address ("http://192.168.0.10:47800/") to name.
+     * Returns address ("https://192.168.0.10:47800/" or "http://...") to name.
      */
-    private static Map<String, String> lookAround() {
+    private static Map<String, String> lookAround(Map<String, String> fpOut) {
         Map<String, String> answers = new LinkedHashMap<>();
         byte[] question = "StreamPhone?".getBytes(StandardCharsets.US_ASCII);
         try (DatagramSocket socket = new DatagramSocket()) {
@@ -310,7 +366,6 @@ public class MainActivity extends Activity {
                 try {
                     socket.send(new DatagramPacket(question, question.length, InetAddress.getByName(target), PORT));
                 } catch (Exception unreachable) {
-                    // No network of that kind: the other target may still work.
                     android.util.Log.w("StreamPhone", "discovery: " + target + ": " + unreachable);
                 }
             }
@@ -329,11 +384,15 @@ public class MainActivity extends Activity {
                 if (answer.optInt("streamphone") != 1) continue;
                 int port = answer.optInt("port", PORT);
                 if (port < 1 || port > 65535) continue;
+                boolean tls = answer.optBoolean("tls", false);
+                String fp = answer.optString("fp", "");
+                String scheme = (tls && fp.length() == 64) ? "https" : "http";
+                String base = scheme + "://" + host + ":" + port + "/";
                 String name = answer.optString("name", host).replaceAll("\\p{Cntrl}", "");
-                answers.put("http://" + host + ":" + port + "/", name.length() > 40 ? name.substring(0, 40) : name);
+                answers.put(base, name.length() > 40 ? name.substring(0, 40) : name);
+                if (tls && fp.length() == 64) fpOut.put(base, fp);
             }
         } catch (Exception failed) {
-            // No network, or nobody answered properly: the list stays as it is.
             android.util.Log.w("StreamPhone", "discovery failed: " + failed);
         }
         return answers;
@@ -344,14 +403,18 @@ public class MainActivity extends Activity {
         found.removeAllViews();
         for (Map.Entry<String, String> computer : computers.entrySet()) {
             final String base = computer.getKey();
+            final String fp = discoveredFingerprints.get(base);
             String host = Uri.parse(base).getHost();
             Button button = button(R.string.connect, 0xFF30D158, v -> {
-                prefs.edit().putString(KEY_WIFI, base).apply();
+                SharedPreferences.Editor ed = prefs.edit().putString(KEY_WIFI, base);
+                if (fp != null) ed.putString(KEY_TLS_FP, fp);
+                else ed.remove(KEY_TLS_FP);
+                ed.apply();
                 search++;
                 // The dashboard asks the PC; somebody there confirms it.
                 show(base, base + "#ask");
             });
-            button.setText(computer.getValue() + "  ·  " + host);
+            button.setText(computer.getValue() + "  ·  " + host + (fp != null ? " 🔒" : ""));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             params.setMargins(0, 0, 0, dp(8));
             found.addView(button, params);
@@ -359,11 +422,29 @@ public class MainActivity extends Activity {
         found.setVisibility(computers.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
-    /** Whether a StreamPhone agent serves its dashboard at this address. */
-    private static boolean answers(String base) {
+    /** Whether a StreamPhone agent serves its dashboard at this address (with TLS fingerprint pinning). */
+    private static boolean answers(String base, String pinnedFp) {
         HttpURLConnection http = null;
         try {
-            http = (HttpURLConnection) new URL(base + "manifest.webmanifest").openConnection();
+            URL url = new URL(base + "manifest.webmanifest");
+            http = (HttpURLConnection) url.openConnection();
+            if (http instanceof HttpsURLConnection && pinnedFp != null && pinnedFp.length() == 64) {
+                HttpsURLConnection https = (HttpsURLConnection) http;
+                SSLContext ctx = SSLContext.getInstance("TLS");
+                ctx.init(null, new TrustManager[] { new X509TrustManager() {
+                    @Override public void checkClientTrusted(X509Certificate[] chain, String authType) {}
+                    @Override public void checkServerTrusted(X509Certificate[] chain, String authType) throws java.security.cert.CertificateException {
+                        if (chain == null || chain.length == 0) throw new java.security.cert.CertificateException("empty chain");
+                        String actual = sha256Hex(chain[0].getEncoded());
+                        if (actual == null || !pinnedFp.equalsIgnoreCase(actual)) {
+                            throw new java.security.cert.CertificateException("TLS fingerprint mismatch");
+                        }
+                    }
+                    @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+                }}, null);
+                https.setSSLSocketFactory(ctx.getSocketFactory());
+                https.setHostnameVerifier((h, s) -> isLocal(h));
+            }
             http.setConnectTimeout(1500);
             http.setReadTimeout(1500);
             http.setUseCaches(false);
@@ -378,26 +459,39 @@ public class MainActivity extends Activity {
     // ---- pairing over Wi-Fi ---------------------------------------------------
 
     /**
-     * Accepts the link from the PC's QR code, {@code http://192.168.0.10:47800/#pair=CODE}:
-     * remembers the address and lets the dashboard trade the code for a pairing.
+     * Accepts the link from the PC's QR code, {@code https://192.168.0.10:47800/#pair=CODE&fp=SHA256}:
+     * remembers the address + pinned TLS fingerprint and lets the dashboard trade the code for a pairing.
      */
     private boolean pair(String link) {
         Uri uri = link == null ? null : Uri.parse(link.trim());
         if (!valid(uri)) return false;
         String fragment = uri.getFragment();
+        String scheme = "https".equals(uri.getScheme()) ? "https" : "http";
+
+        String fp = null;
+        if (fragment != null) {
+            for (String part : fragment.split("&")) {
+                if (part.startsWith("fp=") && part.length() == 67) {
+                    fp = part.substring(3);
+                }
+            }
+        }
 
         int port = uri.getPort() > 0 ? uri.getPort() : PORT;
-        String base = "http://" + uri.getHost() + ":" + port + "/";
-        prefs.edit().putString(KEY_WIFI, base).apply();
+        String base = scheme + "://" + uri.getHost() + ":" + port + "/";
+        SharedPreferences.Editor ed = prefs.edit().putString(KEY_WIFI, base);
+        if (fp != null) ed.putString(KEY_TLS_FP, fp);
+        else ed.remove(KEY_TLS_FP);
+        ed.apply();
         search++;
         show(base, base + "#" + fragment);
         return true;
     }
 
     private static boolean valid(Uri uri) {
-        if (uri == null || !"http".equals(uri.getScheme()) || uri.getHost() == null || !isLocal(uri.getHost())) return false;
+        if (uri == null || (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) || uri.getHost() == null || !isLocal(uri.getHost())) return false;
         String fragment = uri.getFragment();
-        return fragment != null && fragment.matches("pair=[A-Za-z0-9]{4,16}");
+        return fragment != null && fragment.matches("pair=[A-Za-z0-9]{4,16}(&fp=[0-9a-fA-F]{64})?");
     }
 
     /**

@@ -3,7 +3,7 @@
 use anyhow::{bail, Result};
 
 use super::MediaCmd;
-use crate::protocol::{MediaNow, Volume};
+use crate::protocol::{BatteryStats, DiscoveredApp, GpuStats, MediaNow, Volume};
 
 pub fn media_now() -> Result<Option<MediaNow>> {
     Ok(None)
@@ -17,6 +17,14 @@ pub fn media_command(_cmd: MediaCmd) -> Result<()> {
     bail!("media control is not supported on this platform yet")
 }
 
+pub fn media_select_session(_app: &str) -> Result<()> {
+    bail!("media session switching is not supported on this platform yet")
+}
+
+pub fn media_seek(_position_ms: u64) -> Result<()> {
+    bail!("media seeking is not supported on this platform yet")
+}
+
 pub fn volume() -> Result<Volume> {
     bail!("volume control is not supported on this platform yet")
 }
@@ -25,12 +33,40 @@ pub fn set_volume(_level: f32) -> Result<()> {
     bail!("volume control is not supported on this platform yet")
 }
 
+pub fn adjust_volume(_delta: f32) -> Result<()> {
+    bail!("volume control is not supported on this platform yet")
+}
+
 pub fn toggle_mute() -> Result<()> {
     bail!("volume control is not supported on this platform yet")
 }
 
+pub fn toggle_mic_mute() -> Result<()> {
+    bail!("microphone mute is not supported on this platform yet")
+}
+
+pub fn battery_stats() -> Option<BatteryStats> {
+    None
+}
+
+pub fn gpu_stats() -> Option<GpuStats> {
+    None
+}
+
 pub fn launch(_target: &str, _args: Option<&str>) -> Result<()> {
     bail!("launching apps is not supported on this platform yet")
+}
+
+pub fn app_close(_target: &str) -> Result<()> {
+    bail!("closing apps is not supported on this platform yet")
+}
+
+pub fn app_switch(_target: &str) -> Result<()> {
+    bail!("switching apps is not supported on this platform yet")
+}
+
+pub fn discover_apps() -> Vec<DiscoveredApp> {
+    Vec::new()
 }
 
 pub fn send_keys(_combo: &str) -> Result<()> {
@@ -39,6 +75,30 @@ pub fn send_keys(_combo: &str) -> Result<()> {
 
 pub fn lock() -> Result<()> {
     bail!("locking is not supported on this platform yet")
+}
+
+pub fn sleep_system() -> Result<()> {
+    bail!("sleep is not supported on this platform yet")
+}
+
+pub fn restart() -> Result<()> {
+    bail!("restart is not supported on this platform yet")
+}
+
+pub fn shutdown() -> Result<()> {
+    bail!("shutdown is not supported on this platform yet")
+}
+
+pub fn screenshot() -> Result<()> {
+    bail!("screenshot is not supported on this platform yet")
+}
+
+pub fn desktop_next() -> Result<()> {
+    bail!("virtual desktops are not supported on this platform yet")
+}
+
+pub fn desktop_prev() -> Result<()> {
+    bail!("virtual desktops are not supported on this platform yet")
 }
 
 pub fn display_off() -> Result<()> {

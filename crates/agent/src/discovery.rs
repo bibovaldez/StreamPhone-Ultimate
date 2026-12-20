@@ -39,7 +39,15 @@ pub async fn run(app: Arc<App>) {
             return;
         }
     };
-    let answer = json!({ "streamphone": 1, "name": computer_name(), "port": app.port, "version": env!("CARGO_PKG_VERSION") }).to_string();
+    let answer = json!({
+        "streamphone": 1,
+        "name": computer_name(),
+        "port": app.port,
+        "version": env!("CARGO_PKG_VERSION"),
+        "tls": app.tls.is_some(),
+        "fp": app.tls.as_ref().map(|t| t.fingerprint.as_str()),
+    })
+    .to_string();
     let mut buffer = [0u8; 64];
     loop {
         let Ok((length, from)) = socket.recv_from(&mut buffer).await else {

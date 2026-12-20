@@ -1,15 +1,45 @@
 <script lang="ts">
-  import { conn } from './lib/conn.svelte';
+  import { buzz, conn } from './lib/conn.svelte';
   import Page from './lib/Page.svelte';
   import Offline from './lib/Offline.svelte';
   import Backdrop from './lib/Backdrop.svelte';
   import Overlay from './lib/Overlay.svelte';
+  import TouchEditor from './lib/TouchEditor.svelte';
+  import { Pencil } from '@lucide/svelte';
   import { keepAwake } from './lib/awake';
   import { setLanguage } from './lib/i18n.svelte';
   import { loadFont, resolveTheme, themeVars } from './lib/theme';
 
   let pager = $state<HTMLDivElement>();
   let current = $state(0);
+  let editing = $state(false);
+  const inIframe = typeof window !== 'undefined' && window.parent !== window;
+
+  // Long-press (650ms) anywhere on the dashboard to enter on-device Edit Mode.
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let holdOrigin: { x: number; y: number } | null = null;
+  function onDashPointerDown(e: PointerEvent) {
+    if (editing || inIframe) return;
+    const tag = (e.target as HTMLElement)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    holdOrigin = { x: e.clientX, y: e.clientY };
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      buzz(25);
+      editing = true;
+    }, 650);
+  }
+  function onDashPointerMove(e: PointerEvent) {
+    if (!holdOrigin) return;
+    if (Math.hypot(e.clientX - holdOrigin.x, e.clientY - holdOrigin.y) > 14) {
+      clearTimeout(holdTimer);
+      holdOrigin = null;
+    }
+  }
+  function onDashPointerUp() {
+    clearTimeout(holdTimer);
+    holdOrigin = null;
+  }
 
   conn.connect();
 
@@ -122,11 +152,29 @@
 {#if conn.config}
   <Backdrop background={theme.background} scene={theme.fx.scene} motion={theme.fx.motion} fixed />
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="pager" bind:this={pager} onscroll={onScroll} ontouchstart={onTouchStart} ontouchend={onTouchEnd}>
+  <div
+    class="pager"
+    bind:this={pager}
+    onscroll={onScroll}
+    ontouchstart={onTouchStart}
+    ontouchend={onTouchEnd}
+    onpointerdown={onDashPointerDown}
+    onpointermove={onDashPointerMove}
+    onpointerup={onDashPointerUp}
+    onpointercancel={onDashPointerUp}
+  >
     {#each conn.config.pages as page, i (page.id)}
       <Page {page} {theme} {themes} active={Math.abs(i - current) <= 1} />
     {/each}
   </div>
+  {#if !inIframe && !editing}
+    <button class="edit-fab" aria-label="Edit Dashboard" onclick={() => { buzz(); editing = true; }}>
+      <Pencil size="2.4vmin" />
+    </button>
+  {/if}
+  {#if editing}
+    <TouchEditor pageIndex={current} onpage={(i) => go(i)} onclose={() => (editing = false)} />
+  {/if}
   {#if conn.config.pages.length > 1 && conn.config.dots !== false}
     <div class="dots">
       {#each conn.config.pages as page, i (page.id)}
@@ -204,5 +252,27 @@
   .dot.on {
     opacity: 1;
     transform: scale(1.15);
+  }
+  .edit-fab {
+    position: fixed;
+    right: 1.4vmin;
+    bottom: 0.7vmin;
+    z-index: 4;
+    width: 4.4vmin;
+    height: 4.4vmin;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgba(15, 20, 30, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--dim);
+    opacity: 0.45;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .edit-fab:hover,
+  .edit-fab:active {
+    opacity: 1;
+    color: var(--accent);
+    transform: scale(1.08);
   }
 </style>

@@ -7,10 +7,10 @@ description = "StreamPhone desktop agent: serves the phone UI and executes actio
 
 [features]
 default = ["https"]
-# HTTPS for Discord's widget API. Its crypto library needs a C compiler for
-# the target, so it can be left out (`--no-default-features`) where there is
-# none; the Discord widget then reports Discord as unreachable.
-https = ["dep:ureq", "dep:tokio-tungstenite", "dep:rustls"]
+# HTTPS for Discord's widget API and authenticated TLS for Wi-Fi connections.
+# Its crypto library needs a C compiler for the target, so it can be left out
+# (`--no-default-features`) where there is none.
+https = ["dep:ureq", "dep:tokio-tungstenite", "dep:rustls", "dep:tokio-rustls", "dep:rcgen"]
 
 [dependencies]
 anyhow = "1"
@@ -30,6 +30,8 @@ ureq = { version = "2", features = ["json"], optional = true }
 # crypto provider, the one ureq already uses, is installed explicitly.
 tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"], optional = true }
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"], optional = true }
 # Pairing phones over Wi-Fi: one-time codes, device secrets, the QR code.
 getrandom = "0.2"
 hmac = "0.12"
@@ -52,6 +54,7 @@ features = [
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",
   "Win32_System_Shutdown",
+  "Win32_System_Power",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Input_KeyboardAndMouse",

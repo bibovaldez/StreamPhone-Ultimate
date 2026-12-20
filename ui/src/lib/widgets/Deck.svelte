@@ -72,8 +72,14 @@
   });
 
   let failed = $state<number | null>(null);
+  let pendingConfirm = $state<{ idx: number; button: DeckButton } | null>(null);
+  let openFolder = $state<DeckButton | null>(null);
 
-  async function press(i: number) {
+  function needsConfirm(b: DeckButton): boolean {
+    return b.confirm === true || b.action?.do === 'system.shutdown' || b.action?.do === 'system.restart';
+  }
+
+  async function executeButton(i: number) {
     buzz();
     const res = await conn.press(def.id, i);
     if (!res.ok) {
@@ -81,6 +87,29 @@
       buzz(60);
       setTimeout(() => failed === i && (failed = null), 900);
     }
+  }
+
+  async function press(i: number) {
+    const b = buttons[i];
+    if (!b) return;
+    if (b.folder && b.folder.length > 0) {
+      buzz();
+      openFolder = b;
+      return;
+    }
+    if (needsConfirm(b)) {
+      buzz();
+      pendingConfirm = { idx: i, button: b };
+      return;
+    }
+    await executeButton(i);
+  }
+
+  async function confirmRun() {
+    if (!pendingConfirm) return;
+    const idx = pendingConfirm.idx;
+    pendingConfirm = null;
+    await executeButton(idx);
   }
 </script>
 
@@ -120,6 +149,43 @@
     </button>
   {/each}
 </div>
+
+{#if pendingConfirm}
+  <div class="confirm-overlay" role="presentation" onclick={() => (pendingConfirm = null)}>
+    <div class="confirm-box" role="dialog" aria-modal="true" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && (pendingConfirm = null)}>
+      <div class="confirm-title">Confirm Action</div>
+      <div class="confirm-text">Run "{pendingConfirm.button.label || pendingConfirm.button.text || pendingConfirm.button.action.do}" on Windows?</div>
+      <div class="confirm-actions">
+        <button class="c-cancel" onclick={() => (pendingConfirm = null)}>Cancel</button>
+        <button class="c-ok" onclick={confirmRun}>Confirm</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if openFolder}
+  <div class="confirm-overlay" role="presentation" onclick={() => (openFolder = null)}>
+    <div class="folder-box" role="dialog" aria-modal="true" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && (openFolder = null)}>
+      <div class="confirm-title">{openFolder.label}</div>
+      <div class="folder-grid">
+        {#each openFolder.folder ?? [] as fb, fi (fi)}
+          <button
+            class="folder-item"
+            onclick={() => {
+              buzz();
+              conn.action(fb.action);
+              openFolder = null;
+            }}
+          >
+            <Glyph name={fb.icon} {stroke} />
+            <span>{fb.label}</span>
+          </button>
+        {/each}
+      </div>
+      <button class="c-cancel" style="width:100%;margin-top:2vmin" onclick={() => (openFolder = null)}>Close</button>
+    </div>
+  </div>
+{/if}
 
 <style>
   .deck {
@@ -381,5 +447,72 @@
     75% {
       transform: translateX(0.8vmin);
     }
+  }
+  .confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(0, 0, 0, 0.78);
+    backdrop-filter: blur(10px);
+    display: grid;
+    place-items: center;
+    padding: 3vmin;
+  }
+  .confirm-box,
+  .folder-box {
+    width: min(82vw, 520px);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 3.2vmin;
+    color: var(--text);
+    box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, 0.65);
+  }
+  .confirm-title {
+    font-size: 3.8vmin;
+    font-weight: 750;
+    margin-bottom: 1.2vmin;
+  }
+  .confirm-text {
+    font-size: 2.8vmin;
+    color: var(--dim);
+    margin-bottom: 2.8vmin;
+  }
+  .confirm-actions {
+    display: flex;
+    gap: 1.6vmin;
+  }
+  .confirm-actions button,
+  .c-cancel {
+    flex: 1;
+    padding: 1.8vmin;
+    border-radius: 2vmin;
+    font-size: 2.8vmin;
+    font-weight: 700;
+  }
+  .c-cancel {
+    background: var(--card-hi);
+    color: var(--text);
+  }
+  .c-ok {
+    background: var(--bad);
+    color: #fff;
+  }
+  .folder-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.6vmin;
+  }
+  .folder-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1vmin;
+    padding: 2vmin 1vmin;
+    border-radius: 2vmin;
+    background: var(--card-hi);
+    border: 1px solid var(--line);
+    font-size: 2.4vmin;
+    font-weight: 600;
   }
 </style>

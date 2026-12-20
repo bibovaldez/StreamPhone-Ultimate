@@ -37,6 +37,10 @@ struct Device {
     secret: String,
     /// Milliseconds since the Unix epoch.
     created: u64,
+    #[serde(default)]
+    last_seen: u64,
+    #[serde(default)]
+    last_ip: Option<String>,
 }
 
 struct Code {
@@ -49,6 +53,8 @@ pub struct Pairing {
     path: PathBuf,
     devices: Mutex<Vec<Device>>,
     code: Mutex<Code>,
+    /// Recently redeemed nonces to prevent replay attempts.
+    used_nonces: Mutex<std::collections::VecDeque<String>>,
 }
 
 fn random_bytes<const N: usize>() -> [u8; N] {
@@ -124,7 +130,12 @@ impl Pairing {
     pub fn new(config_dir: &std::path::Path) -> Self {
         let path = config_dir.join("devices.json");
         let devices = std::fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
-        Self { path, devices: Mutex::new(devices), code: Mutex::new(new_code()) }
+        Self {
+            path,
+            devices: Mutex::new(devices),
+            code: Mutex::new(new_code()),
+            used_nonces: Mutex::new(std::collections::VecDeque::with_capacity(256)),
+        }
     }
 
     fn save(&self, devices: &[Device]) {
@@ -170,11 +181,14 @@ impl Pairing {
     }
 
     fn add(&self, name: &str) -> Device {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
         let device = Device {
             id: hex(&random_bytes::<8>()),
             name: clean_name(name),
             secret: hex(&random_bytes::<32>()),
-            created: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
+            created: now,
+            last_seen: now,
+            last_ip: None,
         };
         let mut devices = self.devices.lock().unwrap();
         if devices.len() >= MAX_DEVICES {
@@ -189,8 +203,18 @@ impl Pairing {
         self.devices.lock().unwrap().iter().any(|d| d.id == id)
     }
 
-    /// Whether `proof` is HMAC-SHA256(device secret, nonce).
+    /// Whether `proof` is HMAC-SHA256(device secret, nonce) and the nonce has not been replayed.
     fn proves(&self, id: &str, nonce: &str, proof: &str) -> bool {
+        {
+            let mut used = self.used_nonces.lock().unwrap();
+            if used.iter().any(|n| n == nonce) {
+                return false;
+            }
+            if used.len() >= 256 {
+                used.pop_front();
+            }
+            used.push_back(nonce.to_owned());
+        }
         let Some(secret) = self.devices.lock().unwrap().iter().find(|d| d.id == id).map(|d| d.secret.clone()) else {
             return false;
         };
@@ -201,10 +225,25 @@ impl Pairing {
         mac.verify_slice(&proof).is_ok()
     }
 
+    pub fn touch(&self, id: &str, peer: IpAddr) {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let mut devices = self.devices.lock().unwrap();
+        if let Some(d) = devices.iter_mut().find(|d| d.id == id) {
+            d.last_seen = now;
+            d.last_ip = Some(peer.to_string());
+            self.save(&devices);
+        }
+    }
+
     /// Paired phones, without their secrets.
     pub fn list(&self) -> Value {
         let devices = self.devices.lock().unwrap();
-        Value::Array(devices.iter().map(|d| json!({ "id": d.id, "name": d.name, "created": d.created })).collect())
+        Value::Array(
+            devices
+                .iter()
+                .map(|d| json!({ "id": d.id, "name": d.name, "created": d.created, "lastSeen": d.last_seen, "lastIp": d.last_ip }))
+                .collect(),
+        )
     }
 
     pub fn remove(&self, id: &str) -> bool {
@@ -294,6 +333,7 @@ pub async fn admit(app: &App, peer: IpAddr, tx: &mut Sink, rx: &mut Stream) -> O
     let reason = match field("t") {
         "auth" => {
             if app.pairing.proves(field("device"), &nonce, field("proof")) {
+                app.pairing.touch(field("device"), peer);
                 return Some(field("device").to_owned());
             }
             "unknown"

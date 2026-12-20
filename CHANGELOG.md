@@ -2,6 +2,16 @@
 
 Versions follow [semantic versioning](https://semver.org/). Each version has a `vX.Y.Z` tag on GitHub; releases come with the Windows installer and the Android app.
 
+## StreamPhone Ultimate (2.0.0-dev) – 2026-12-20
+
+- **On-device Android drag-and-drop visual editor (`TouchEditor.svelte`)**: long-press anywhere on the dashboard (or tap the edit pencil) to drag, resize, add, duplicate, delete, and restyle widgets directly on the phone in Snap Grid or Freeform mode, with live preview and automatic sync to Windows.
+- **Dashboard profiles (`profiles.ts`)**: 7 built-in independent profiles (General PC, Gaming, Music, Streaming, Productivity, Video Editing, Coding), unlimited custom profiles, fast profile switching, and JSON import/export.
+- **Premium AMOLED & Glassmorphism themes**: added `ultimate`, `amoled`, `windows-dark`, `rgb-gaming`, and `minimal` presets while keeping all 30 original StreamPhone themes intact.
+- **Real-time Windows telemetry**: expanded system monitor with CPU temperature (where exposed), RAM available, NVIDIA GPU usage/temp/VRAM, disk usage bars, battery & charging status, network adapter info, system uptime, configurable refresh intervals (`500ms`–`5s`), and tap-to-expand detailed monitor modal.
+- **Advanced Media Center**: multi-session Windows SMTC switcher (Spotify, Chrome, Edge, YouTube Music, VLC…), interactive seek bar, album & playback status display, and microphone mute toggle.
+- **Application Launcher & Windows Controls**: Windows Start Menu app discovery (`ListApps` / `/api/apps`), app close & window switch actions, multi-action macros, Volume Up/Down, Mic Mute, Screenshot, Virtual Desktop switching, Sleep, Restart, Shutdown, per-button confirmation dialogs, and nested button folders.
+- **Authenticated Wireless TLS**: persistent self-signed TLS certificate generation (`rcgen` + `tokio-rustls`) for LAN Wi-Fi connections, SHA-256 certificate fingerprint pinning in QR codes, UDP discovery, and Android `MainActivity.java`, plus HMAC nonce replay protection and device `lastSeen`/`lastIp` tracking.
+
 ## 1.5.1 – 2026-12-01
 
 - **Cyberpunk and anime themes.** Eight new themes with key packs of the same names: *Cyberpunk* (a red console on black with cut corners, scan lines and tall katakana), *HUD* (white on black like a technical poster), *CRT* (a green tube screen), *Mecha* (a cockpit with warning stripes), *Sakura* (cherry blossom with falling petals), *Manga* (a comic page with ink outlines, screen tone and speed lines), *Twilight* (a town at dusk) and *City pop* (a striped sun over a grid).

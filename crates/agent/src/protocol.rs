@@ -2,6 +2,7 @@
 //! Keep in sync with `ui/src/lib/types.ts`.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::config::Config;
 
@@ -14,13 +15,39 @@ pub enum ClientMsg {
     Action { id: u64, action: Action },
     /// A deck button press; the action is looked up in the agent's config.
     Press { id: u64, widget: String, button: usize },
+    /// Save dashboard layout/theme/profile changes from the on-device visual editor.
+    UpdateConfig { id: u64, config: Value },
+    /// Request discovered Windows Start Menu applications for the app launcher picker.
+    ListApps { id: u64 },
 }
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum ServerMsg<'a> {
-    Welcome { version: &'a str, config: &'a Config },
-    Result { id: u64, ok: bool, #[serde(skip_serializing_if = "Option::is_none")] error: Option<String> },
+    Welcome {
+        version: &'a str,
+        config: &'a Config,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tls_fingerprint: Option<&'a str>,
+    },
+    Result {
+        id: u64,
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    Apps {
+        id: u64,
+        apps: Vec<DiscoveredApp>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveredApp {
+    pub name: String,
+    pub target: String,
+    pub category: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,20 +59,58 @@ pub enum Action {
         #[serde(default)]
         args: Option<String>,
     },
+    #[serde(rename = "app.close")]
+    AppClose { target: String },
+    #[serde(rename = "app.switch")]
+    AppSwitch { target: String },
     #[serde(rename = "keys")]
     Keys { combo: String },
+    #[serde(rename = "macro")]
+    Macro {
+        steps: Vec<Action>,
+        #[serde(default)]
+        delay_ms: Option<u64>,
+    },
     #[serde(rename = "media.play_pause")]
     MediaPlayPause,
     #[serde(rename = "media.next")]
     MediaNext,
     #[serde(rename = "media.prev")]
     MediaPrev,
+    #[serde(rename = "media.select_session")]
+    MediaSelectSession { app: String },
+    #[serde(rename = "media.seek")]
+    MediaSeek { position_ms: u64 },
     #[serde(rename = "audio.mute_toggle")]
     MuteToggle,
+    #[serde(rename = "audio.mic_mute_toggle")]
+    MicMuteToggle,
     #[serde(rename = "audio.set_volume")]
     SetVolume { level: f32 },
+    #[serde(rename = "audio.volume_up")]
+    VolumeUp {
+        #[serde(default)]
+        step: Option<f32>,
+    },
+    #[serde(rename = "audio.volume_down")]
+    VolumeDown {
+        #[serde(default)]
+        step: Option<f32>,
+    },
     #[serde(rename = "system.lock")]
     Lock,
+    #[serde(rename = "system.sleep")]
+    Sleep,
+    #[serde(rename = "system.restart")]
+    Restart,
+    #[serde(rename = "system.shutdown")]
+    Shutdown,
+    #[serde(rename = "system.screenshot")]
+    Screenshot,
+    #[serde(rename = "system.desktop_next")]
+    DesktopNext,
+    #[serde(rename = "system.desktop_prev")]
+    DesktopPrev,
     #[serde(rename = "display.off")]
     DisplayOff,
     /// Starts or pauses the focus timer; lengths are in minutes.
@@ -77,22 +142,77 @@ pub enum Action {
 }
 
 impl Action {
-    /// Actions that run something chosen by their parameters. The phone may not
-    /// send these directly: they must come from the config on the PC.
+    /// Actions that run something chosen by their parameters or perform
+    /// destructive power operations. The phone may not send these directly as
+    /// ad-hoc `Action` messages: they must come from the saved deck config.
     pub fn config_only(&self) -> bool {
-        matches!(self, Action::Launch { .. } | Action::Keys { .. })
+        matches!(
+            self,
+            Action::Launch { .. }
+                | Action::AppClose { .. }
+                | Action::AppSwitch { .. }
+                | Action::Keys { .. }
+                | Action::Macro { .. }
+                | Action::Restart
+                | Action::Shutdown
+        )
     }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GpuStats {
+    pub name: String,
+    pub usage_pct: Option<f32>,
+    pub temp_c: Option<f32>,
+    pub mem_used_mb: Option<u64>,
+    pub mem_total_mb: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskStats {
+    pub name: String,
+    pub mount: String,
+    pub used: u64,
+    pub total: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BatteryStats {
+    pub percent: u8,
+    pub charging: bool,
+    pub ac_connected: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemStats {
     pub cpu: f32,
+    pub cpu_temp_c: Option<f32>,
     pub mem_used: u64,
     pub mem_total: u64,
+    pub mem_available: u64,
     /// Bytes per second.
     pub net_rx: u64,
     pub net_tx: u64,
+    pub net_connected: bool,
+    pub net_name: Option<String>,
+    pub gpu: Option<GpuStats>,
+    pub disks: Vec<DiskStats>,
+    pub battery: Option<BatteryStats>,
+    pub uptime_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaSessionInfo {
+    pub app: String,
+    pub name: String,
+    pub title: String,
+    pub playing: bool,
+    pub active: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -102,15 +222,20 @@ pub struct MediaNow {
     pub artist: String,
     pub album: String,
     pub app: String,
+    pub app_name: String,
+    pub status: String,
     pub playing: bool,
     pub position_ms: u64,
     pub duration_ms: u64,
     /// Id of the cover image, served at `/art/{id}`.
     pub art: Option<String>,
+    pub sessions: Vec<MediaSessionInfo>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Volume {
     pub level: f32,
     pub muted: bool,
+    pub mic_muted: Option<bool>,
 }

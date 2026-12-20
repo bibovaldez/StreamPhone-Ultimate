@@ -28,6 +28,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/hook", post(hook))
         .route("/api/event", post(event))
         .route("/api/info", get(info))
+        .route("/api/apps", get(discovered_apps))
         .route("/api/pairing", get(pairing_info).post(pairing_renew))
         .route("/api/firewall", post(open_firewall))
         .route("/api/discord", get(discord_bot).put(discord_token).delete(discord_forget))
@@ -127,6 +128,12 @@ async fn info(State(app): State<Arc<App>>) -> Response {
     Json(json!({ "version": env!("CARGO_PKG_VERSION"), "exe": exe, "port": app.port })).into_response()
 }
 
+/// Installed Windows Start Menu shortcuts and well-known quick targets for the app launcher picker.
+async fn discovered_apps() -> Response {
+    let apps = tokio::task::spawn_blocking(crate::platform::discover_apps).await.unwrap_or_default();
+    Json(apps).into_response()
+}
+
 /// What the phone needs to pair over Wi-Fi: the address and a one-time code,
 /// also as a QR code. Served on the PC-only port, so the code is only ever
 /// shown on the PC's own screen.
@@ -142,10 +149,17 @@ async fn pairing_info(State(app): State<Arc<App>>, Query(query): Query<PairingQu
         .unwrap_or_default();
     let address = query.address.and_then(|asked| addresses.iter().copied().find(|ip| ip.to_string() == asked)).or(addresses.first().copied());
     let (code, seconds) = app.pairing.code();
-    let url = address.map(|ip| format!("http://{ip}:{}/#pair={code}", app.port));
+    let scheme = if app.tls.is_some() { "https" } else { "http" };
+    let fp = app.tls.as_ref().map(|t| t.fingerprint.as_str());
+    let url = address.map(|ip| match fp {
+        Some(fp) => format!("{scheme}://{ip}:{}/#pair={code}&fp={fp}", app.port),
+        None => format!("{scheme}://{ip}:{}/#pair={code}", app.port),
+    });
     let qr = url.as_deref().filter(|_| enabled).and_then(crate::pairing::qr_svg);
     Json(json!({
         "enabled": enabled,
+        "tls": app.tls.is_some(),
+        "fingerprint": fp,
         "address": address,
         "addresses": addresses,
         "port": app.port,

@@ -51,7 +51,7 @@ pub fn is_trusted(headers: &HeaderMap) -> bool {
     }
     match value(header::ORIGIN) {
         None => true,
-        Some(origin) => origin.strip_prefix("http://").is_some_and(is_local_host),
+        Some(origin) => origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://")).is_some_and(is_local_host),
     }
 }
 
@@ -92,7 +92,12 @@ async fn client(socket: WebSocket, app: Arc<App>, remote: Option<std::net::IpAdd
 
     let welcome = {
         let config = app.config.read().unwrap();
-        serde_json::to_string(&ServerMsg::Welcome { version: env!("CARGO_PKG_VERSION"), config: &config })
+        let fp = app.tls.as_ref().map(|t| t.fingerprint.as_str());
+        serde_json::to_string(&ServerMsg::Welcome {
+            version: env!("CARGO_PKG_VERSION"),
+            config: &config,
+            tls_fingerprint: fp,
+        })
     };
     let Ok(welcome) = welcome else { return };
     if tx.send(Message::Text(welcome.into())).await.is_err() {
@@ -154,6 +159,28 @@ async fn client(socket: WebSocket, app: Arc<App>, remote: Option<std::net::IpAdd
                             None => Err("unknown button".to_owned()),
                         };
                         replies.push(result(id, outcome));
+                    }
+                    ClientMsg::UpdateConfig { id, config: body } => {
+                        let outcome = match serde_json::from_value::<crate::config::Config>(body) {
+                            Ok(mut next) => {
+                                // Keep host-controlled transport settings authoritative.
+                                let current = app.config.read().unwrap();
+                                next.port = current.port;
+                                if let Some(w) = current.extra.get("wireless") {
+                                    next.extra.insert("wireless".to_owned(), w.clone());
+                                }
+                                drop(current);
+                                crate::config::save(&app, next).map_err(|e| format!("{e:#}"))
+                            }
+                            Err(err) => Err(format!("invalid config: {err}")),
+                        };
+                        replies.push(result(id, outcome));
+                    }
+                    ClientMsg::ListApps { id } => {
+                        let apps = spawn_blocking(crate::platform::discover_apps).await.unwrap_or_default();
+                        if let Ok(text) = serde_json::to_string(&ServerMsg::Apps { id, apps }) {
+                            replies.push(text);
+                        }
                     }
                 }
                 for reply in replies {

@@ -4,13 +4,27 @@ import type { Background, ThemeDef, ThemeInput, WidgetStyle } from './theme';
 
 export type Action =
   | { do: 'launch'; target: string; args?: string }
+  | { do: 'app.close'; target: string }
+  | { do: 'app.switch'; target: string }
   | { do: 'keys'; combo: string }
+  | { do: 'macro'; steps: Action[]; delay_ms?: number }
   | { do: 'media.play_pause' }
   | { do: 'media.next' }
   | { do: 'media.prev' }
+  | { do: 'media.select_session'; app: string }
+  | { do: 'media.seek'; position_ms: number }
   | { do: 'audio.mute_toggle' }
+  | { do: 'audio.mic_mute_toggle' }
   | { do: 'audio.set_volume'; level: number }
+  | { do: 'audio.volume_up'; step?: number }
+  | { do: 'audio.volume_down'; step?: number }
   | { do: 'system.lock' }
+  | { do: 'system.sleep' }
+  | { do: 'system.restart' }
+  | { do: 'system.shutdown' }
+  | { do: 'system.screenshot' }
+  | { do: 'system.desktop_next' }
+  | { do: 'system.desktop_prev' }
   | { do: 'display.off' }
   | { do: 'timer.toggle'; focus?: number; rest?: number }
   | { do: 'timer.reset' }
@@ -21,6 +35,12 @@ export type Action =
   | { do: 'todo.clear_done' }
   | { do: 'process.kill'; name: string }
   | { do: 'ai.decide'; request: number; allow: boolean };
+
+export interface DiscoveredApp {
+  name: string;
+  target: string;
+  category: string;
+}
 
 /**
  * How a deck key is drawn: `icon` = coloured tile with a white glyph,
@@ -51,7 +71,19 @@ export interface DeckButton {
   labelColor?: string;
   /** Picture from the assets folder shown instead of the icon. */
   image?: string;
+  /** Ask for confirmation before running this action (enforced for shutdown/restart). */
+  confirm?: boolean;
+  /** Optional nested folder of buttons opened as a sub-deck overlay. */
+  folder?: DeckButton[];
   action: Action;
+}
+
+export interface FreeformRect {
+  /** Percentages (0–100) of the page viewport when freeform mode is enabled. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface WidgetDef {
@@ -61,6 +93,8 @@ export interface WidgetDef {
   y: number;
   w: number;
   h: number;
+  /** Optional freeform coordinates (%) when page.layout === 'freeform'. */
+  freeform?: FreeformRect;
   config?: Record<string, any>;
   style?: WidgetStyle;
 }
@@ -68,17 +102,34 @@ export interface WidgetDef {
 export interface PageDef {
   id: string;
   name: string;
+  /** Optional folder/category grouping for pages. */
+  category?: string;
   /** `12x6` (default), `18x9` or `24x12`. */
   grid?: string;
+  /** `grid` (default) or `freeform` positioning. */
+  layout?: 'grid' | 'freeform';
   widgets: WidgetDef[];
   theme?: ThemeInput;
   background?: Background | string | null;
+}
+
+export interface ProfileDef {
+  id: string;
+  name: string;
+  icon?: string;
+  theme?: ThemeInput;
+  pages: PageDef[];
 }
 
 export interface Config {
   port: number;
   openOnConnect: boolean;
   pages: PageDef[];
+  /** Independent dashboard profiles (General PC, Gaming, Music, Streaming, etc.). */
+  profiles?: ProfileDef[];
+  activeProfile?: string;
+  /** Real-time telemetry refresh interval in milliseconds (250–10000). */
+  statsIntervalMs?: number;
   theme?: ThemeInput;
   /** The user's own named themes. */
   themes?: Record<string, ThemeDef>;
@@ -182,12 +233,49 @@ export interface ProcessRow {
   killable: boolean;
 }
 
+export interface GpuStats {
+  name: string;
+  usagePct?: number | null;
+  tempC?: number | null;
+  memUsedMb?: number | null;
+  memTotalMb?: number | null;
+}
+
+export interface DiskStats {
+  name: string;
+  mount: string;
+  used: number;
+  total: number;
+}
+
+export interface BatteryStats {
+  percent: number;
+  charging: boolean;
+  acConnected: boolean;
+}
+
 export interface SystemStats {
   cpu: number;
+  cpuTempC?: number | null;
   memUsed: number;
   memTotal: number;
+  memAvailable?: number;
   netRx: number;
   netTx: number;
+  netConnected?: boolean;
+  netName?: string | null;
+  gpu?: GpuStats | null;
+  disks?: DiskStats[];
+  battery?: BatteryStats | null;
+  uptimeSecs?: number;
+}
+
+export interface MediaSessionInfo {
+  app: string;
+  name: string;
+  title: string;
+  playing: boolean;
+  active: boolean;
 }
 
 export interface MediaNow {
@@ -195,13 +283,17 @@ export interface MediaNow {
   artist: string;
   album: string;
   app: string;
+  appName?: string;
+  status?: string;
   playing: boolean;
   positionMs: number;
   durationMs: number;
   art: string | null;
+  sessions?: MediaSessionInfo[];
 }
 
 export interface Volume {
   level: number;
   muted: boolean;
+  micMuted?: boolean | null;
 }

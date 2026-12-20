@@ -1,6 +1,6 @@
 import { t } from './strings';
 import { hmacSha256Hex } from './hmac';
-import type { Action, Config } from './types';
+import type { Action, Config, DiscoveredApp } from './types';
 
 type Result = { ok: boolean; error?: string };
 
@@ -58,6 +58,9 @@ class Connection {
   status = $state<'connecting' | 'online' | 'offline' | 'unpaired'>('connecting');
   config = $state<Config | null>(null);
   data = $state<Record<string, any>>({});
+  tlsFingerprint = $state<string | null>(null);
+  discoveredApps = $state<DiscoveredApp[]>([]);
+  private appsPending = new Map<number, (apps: DiscoveredApp[]) => void>();
   /**
    * A link that hands the pairing code over to the StreamPhone app. Set while
    * the page holds an unused code in a phone's browser: the code works once,
@@ -197,8 +200,19 @@ class Connection {
           this.welcomed = true;
           this.status = 'online';
           this.config = msg.config;
+          this.tlsFingerprint = msg.tls_fingerprint ?? null;
           const topics = [...this.refs.keys()];
           if (topics.length) this.send({ t: 'sub', topics });
+          break;
+        }
+        case 'apps': {
+          const apps = (msg.apps ?? []) as DiscoveredApp[];
+          this.discoveredApps = apps;
+          const done = this.appsPending.get(msg.id);
+          if (done) {
+            this.appsPending.delete(msg.id);
+            done(apps);
+          }
           break;
         }
         case 'config':
@@ -281,6 +295,24 @@ class Connection {
   /** Press a deck button; the agent looks the action up in its own config. */
   press(widget: string, button: number): Promise<Result> {
     return this.request({ t: 'press', widget, button });
+  }
+
+  /** Save updated config from the on-device visual editor and sync to Windows. */
+  saveConfig(next: Config): Promise<Result> {
+    this.config = next;
+    return this.request({ t: 'update_config', config: next });
+  }
+
+  /** Ask the Windows agent to scan Start Menu & common installed apps. */
+  listApps(): Promise<DiscoveredApp[]> {
+    const id = this.nextId++;
+    return new Promise((resolve) => {
+      if (!this.welcomed || !this.send({ t: 'list_apps', id })) return resolve(this.discoveredApps);
+      this.appsPending.set(id, resolve);
+      setTimeout(() => {
+        if (this.appsPending.delete(id)) resolve(this.discoveredApps);
+      }, 6000);
+    });
   }
 }
 

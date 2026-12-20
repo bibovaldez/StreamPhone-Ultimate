@@ -20,6 +20,7 @@ mod platform;
 mod protocol;
 mod providers;
 mod server;
+mod tls;
 mod tools;
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -50,6 +51,8 @@ pub struct App {
     pub discord: discord::Discord,
     /// Phones paired for Wi-Fi.
     pub pairing: pairing::Pairing,
+    /// Authenticated TLS identity for LAN Wi-Fi connections.
+    pub tls: Option<tls::TlsIdentity>,
     /// A newer StreamPhone on GitHub, if there is one.
     pub updates: update::Updates,
 }
@@ -136,9 +139,19 @@ async fn wifi(app: Arc<App>) {
             }
             match tokio::net::TcpListener::bind(SocketAddr::from((ip, app.port))).await {
                 Ok(listener) => {
-                    tracing::info!("Wi-Fi: http://{ip}:{}/ (paired phones only)", app.port);
                     complained.remove(&ip);
                     let router = server::router(app.clone());
+                    #[cfg(feature = "https")]
+                    if let Some(ref tls_id) = app.tls {
+                        tracing::info!("Wi-Fi (TLS): https://{ip}:{}/ (paired phones only)", app.port);
+                        let tls_listener = tls::TlsListener::new(listener, tls_id.acceptor.clone());
+                        let task = tokio::spawn(async move {
+                            let _ = axum::serve(tls_listener, router.into_make_service_with_connect_info::<SocketAddr>()).await;
+                        });
+                        serving.insert(ip, task);
+                        continue;
+                    }
+                    tracing::info!("Wi-Fi: http://{ip}:{}/ (paired phones only)", app.port);
                     let task = tokio::spawn(async move {
                         let _ = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await;
                     });
@@ -161,6 +174,12 @@ pub async fn serve(options: Options, ready: Option<tokio::sync::oneshot::Sender<
     let port = options.port.unwrap_or(config.port);
     tracing::info!("config: {}", options.config.display());
 
+    let config_dir = options.config.parent().unwrap_or(std::path::Path::new("."));
+    let tls_identity = tls::load_or_create(config_dir);
+    if let Some(ref id) = tls_identity {
+        tracing::info!("TLS fingerprint: {}", id.fingerprint);
+    }
+
     let app = Arc::new(App {
         hub: Hub::new(),
         config: RwLock::new(config),
@@ -171,8 +190,9 @@ pub async fn serve(options: Options, ready: Option<tokio::sync::oneshot::Sender<
         ai: ai::Ai::default(),
         discord: discord::Discord::default(),
         updates: update::Updates::default(),
-        pairing: pairing::Pairing::new(options.config.parent().unwrap_or(std::path::Path::new("."))),
-        tools: tools::Tools::new(options.config.parent().unwrap_or(std::path::Path::new("."))),
+        pairing: pairing::Pairing::new(config_dir),
+        tls: tls_identity,
+        tools: tools::Tools::new(config_dir),
     });
 
     // Loopback only: the phone gets in through the USB port forward.

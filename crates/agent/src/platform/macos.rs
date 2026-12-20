@@ -79,15 +79,19 @@ fn number(text: &str) -> f64 {
 fn parse_now_playing(app: &str, answer: &str) -> Option<MediaNow> {
     let fields: Vec<&str> = answer.split(SEP).collect();
     let [title, artist, album, state, position, duration] = fields[..] else { return None };
+    let playing = state.trim() == "playing";
     Some(MediaNow {
         title: title.to_owned(),
         artist: artist.to_owned(),
         album: album.to_owned(),
+        app_name: app.to_owned(),
         app: app.to_owned(),
-        playing: state.trim() == "playing",
+        status: if playing { "playing" } else { "paused" }.to_owned(),
+        playing,
         position_ms: (number(position) * 1000.0).max(0.0) as u64,
         duration_ms: (number(duration) * 1000.0).max(0.0) as u64,
         art: None,
+        sessions: Vec::new(),
     })
 }
 
@@ -118,7 +122,7 @@ pub fn media_command(cmd: MediaCmd) -> Result<()> {
 fn parse_volume(answer: &str) -> Result<Volume> {
     let (level, muted) = answer.split_once(',').ok_or_else(|| anyhow!("unexpected volume answer: {answer}"))?;
     let level: f32 = level.trim().parse().map_err(|_| anyhow!("this audio output has no volume control"))?;
-    Ok(Volume { level: (level / 100.0).clamp(0.0, 1.0), muted: muted.trim() == "true" })
+    Ok(Volume { level: (level / 100.0).clamp(0.0, 1.0), muted: muted.trim() == "true", mic_muted: None })
 }
 
 pub fn volume() -> Result<Volume> {
