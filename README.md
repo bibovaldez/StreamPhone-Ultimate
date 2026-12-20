@@ -1,6 +1,6 @@
 # StreamPhone Ultimate
 
-> A premium, ultra-lightweight (**~28 MB RAM in tray**), fully customizable **Android Stream Deck & Wireless Control Center for Windows 10/11**.
+> A premium, ultra-lightweight (**19.0 MB RAM & 0.6% CPU when running in the background only**), fully customizable **Android Stream Deck & Wireless Control Center for Windows 10/11**.
 >
 > Built on top of [`opdev-271/StreamPhone`](https://github.com/opdev-271/StreamPhone) (MIT License preserved), enhanced with PhoneBox-inspired sparkline charts, real-time WASAPI audio visualization, automatic Windows messaging notifications, quick system toggles, a Running Apps Taskbar, on-device drag-and-drop editing, and authenticated TLS over Wi-Fi.
 
@@ -57,7 +57,10 @@
 - **Dashboard Profiles**: 8 built-in profiles (**PhoneBox**, **General PC**, **Gaming**, **Music**, **Streaming**, **Productivity**, **Video Editing**, **Coding**) + unlimited custom profiles + JSON import/export.
 
 ### Lightweight & Secure by Design
-- **Ultra-Low Tray RAM (~28 MB)**: Closing the Windows editor window destroys Edge WebView2 processes instead of hiding them in RAM, unifies the Tokio runtime, trims working set memory, and includes **"Open Editor in Browser (Low RAM)"** in the tray menu.
+- **Ultra-Low Background RAM (19.0 MB when running in the background only)**: Closing the Windows editor window destroys Edge WebView2 processes instead of keeping them hidden in RAM, unifies the Tokio runtime, trims working set memory, and includes **"Open Editor in Browser (Low RAM)"** in the system tray menu.
+
+![Task Manager — StreamPhone running in the background only at 19.0 MB RAM and 0.6% CPU](image/ram-background-19mb.png)
+
 - **Authenticated Wireless TLS**: LAN Wi-Fi connections use persistent self-signed TLS (`https://` / `wss://`) with SHA-256 certificate fingerprint pinning in QR codes & Android WebView, plus HMAC nonce replay protection.
 
 ---
