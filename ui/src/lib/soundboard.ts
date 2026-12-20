@@ -25,20 +25,13 @@ export interface MyInstantItem {
   color: string;
 }
 
-/** 12 prebuilt Stream Deck / MyInstants-style sound effects ready out of the box. */
+/** Prebuilt real MP3 sound effects bundled with StreamPhone Ultimate. */
 export const DEFAULT_SOUND_PADS: SoundPad[] = [
-  { id: 'airhorn', label: 'Airhorn', color: '#ef4444', emoji: '📢', preset: 'airhorn' },
-  { id: 'vine-boom', label: 'Vine Boom', color: '#8b5cf6', emoji: '💥', preset: 'vine-boom' },
-  { id: 'bruh', label: 'Bruh Bass', color: '#f97316', emoji: '🗿', preset: 'bruh' },
-  { id: 'rimshot', label: 'Ba Dum Tss', color: '#eab308', emoji: '🥁', preset: 'rimshot' },
-  { id: 'sad-trombone', label: 'Sad Trombone', color: '#3b82f6', emoji: '🎺', preset: 'sad-trombone' },
-  { id: 'applause', label: 'Applause', color: '#22c55e', emoji: '👏', preset: 'applause' },
-  { id: 'drumroll', label: 'Drum Roll', color: '#06b6d4', emoji: '🪘', preset: 'drumroll' },
-  { id: 'cash', label: 'Cha-Ching', color: '#10b981', emoji: '💵', preset: 'cash' },
-  { id: 'error', label: 'Error Buzz', color: '#f43f5e', emoji: '❌', preset: 'error' },
-  { id: 'victory', label: 'Victory', color: '#a855f7', emoji: '🏆', preset: 'victory' },
-  { id: 'laser', label: 'Laser Pew', color: '#0ea5e9', emoji: '⚡', preset: 'laser' },
-  { id: 'ding', label: 'Ding!', color: '#ec4899', emoji: '🔔', preset: 'ding' },
+  { id: 'dj-airhorn', label: 'DJ Airhorn', color: '#ef4444', emoji: '📢', file: 'sfx/dj-airhorn.mp3' },
+  { id: 'drum-roll', label: 'Drum Roll', color: '#eab308', emoji: '🥁', file: 'sfx/drum-roll.mp3' },
+  { id: 'fahhhhh', label: 'Fahhhhh', color: '#f97316', emoji: '😱', file: 'sfx/fahhhhh.mp3' },
+  { id: 'huss-phonk', label: 'Huss Phonk', color: '#8b5cf6', emoji: '🔥', file: 'sfx/huss-phonk.mp3' },
+  { id: 'anime-wow', label: 'Anime Wow', color: '#ec4899', emoji: '✨', file: 'sfx/anime-wow.mp3' },
 ];
 
 let audioCtx: AudioContext | null = null;
@@ -87,7 +80,8 @@ export function playLocalUrl(src: string, volume = 0.85): HTMLAudioElement | nul
 
 export function playLocalPad(pad: SoundPad, volume = 0.85) {
   if (pad.file) {
-    playLocalUrl(assetUrl(pad.file), volume);
+    const src = pad.file.startsWith('sfx/') ? `/${pad.file}` : assetUrl(pad.file);
+    playLocalUrl(src, volume);
     return;
   }
   if (pad.url) {

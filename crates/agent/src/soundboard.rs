@@ -34,10 +34,24 @@ pub fn play(assets_dir: &Path, file: Option<&str>, preset: Option<&str>, volume:
             bail!("not an audio file");
         }
         let full = assets_dir.join(safe);
-        if !full.is_file() {
-            bail!("sound file not found: {rel}");
+        if full.is_file() {
+            return play_path(&full, vol);
         }
-        return play_path(&full, vol);
+        // Check bundled MP3s embedded in ui/dist/sfx/...
+        if let Some(bytes) = crate::server::embedded_bytes(rel) {
+            let dir = std::env::temp_dir().join("streamphone_sfx_bundled");
+            fs::create_dir_all(&dir)?;
+            let fname = safe
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("clip.mp3");
+            let cached = dir.join(fname);
+            if !cached.is_file() {
+                fs::write(&cached, &bytes)?;
+            }
+            return play_path(&cached, vol);
+        }
+        bail!("sound file not found: {rel}");
     }
 
     if let Some(preset_id) = preset.filter(|s| !s.trim().is_empty()) {

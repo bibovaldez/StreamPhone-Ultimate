@@ -368,6 +368,11 @@ async fn static_file(uri: Uri) -> Response {
     embedded(if path.is_empty() { "index.html" } else { path })
 }
 
+/// Raw bytes of an embedded UI file (used by bundled soundboard MP3s).
+pub fn embedded_bytes(path: &str) -> Option<Vec<u8>> {
+    Ui::get(path).map(|f| f.data.into_owned())
+}
+
 /// A file of the built UI.
 pub fn embedded(path: &str) -> Response {
     match Ui::get(path) {
