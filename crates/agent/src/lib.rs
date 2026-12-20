@@ -146,7 +146,7 @@ async fn wifi(app: Arc<App>) {
                         tracing::info!("Wi-Fi (TLS): https://{ip}:{}/ (paired phones only)", app.port);
                         let tls_listener = tls::TlsListener::new(listener, tls_id.acceptor.clone());
                         let task = tokio::spawn(async move {
-                            let _ = axum::serve(tls_listener, router.into_make_service_with_connect_info::<SocketAddr>()).await;
+                            let _ = tls::serve(tls_listener, router).await;
                         });
                         serving.insert(ip, task);
                         continue;

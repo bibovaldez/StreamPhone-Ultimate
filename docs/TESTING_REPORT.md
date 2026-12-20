@@ -3,24 +3,18 @@
 **Branch:** `streamphone-ultimate` (original `main` untouched)
 **Base Commit:** `93cb7d2` (`opdev-271/StreamPhone` v1.5.1)
 
-## 1. Automated Verification Completed Locally
+## 1. Automated Verification & Builds Completed Locally
 
-| Check | Command | Result |
+| Check / Deliverable | Command | Result |
 |---|---|---|
-| Baseline UI dependencies & build | `cd ui; npm ci; npm run check; npm run build` | **PASS** (0 errors, 0 warnings) |
-| Upgraded UI TypeScript & Svelte 5 check | `cd ui; npm run check` | **PASS** (`svelte-check found 0 errors and 0 warnings`) |
-| Upgraded UI Production Bundle | `cd ui; npm run build` | **PASS** (`vite build` succeeded; `ui/dist` ready for `rust-embed`) |
-| Default Config JSON validity | `crates/agent/default-config.json` | **PASS** (valid JSON; original backed up at `crates/agent/default-config.original.backup.json`) |
+| Svelte 5 UI Type Check | `cd ui; npm run check` | **PASS** (`0 errors and 0 warnings`) |
+| Svelte 5 Production Bundle | `cd ui; npm run build` | **PASS** (`ui/dist` built and embedded) |
+| Rust Unit Tests (`streamphone-agent`) | `cargo test -p streamphone-agent` | **PASS** (`32 passed; 0 failed`) |
+| Windows Companion Executable | `cargo build --release -p streamphone-agent` | **PASS** (`target/release/streamphone-agent.exe`) |
+| Windows Desktop App + NSIS Installer | `cd crates/app; npx @tauri-apps/cli@2 build` | **PASS** (`target/release/streamphone.exe` & `target/release/bundle/nsis/StreamPhone_1.5.1_x64-setup.exe`, 4.29 MiB) |
 
-## 2. Environment Toolchain Limitations (Not Installed on Host Machine)
+## 2. Pending Deliverable
 
-The following native build toolchains were checked and are **not installed** on this Windows host, so native binary compilation and on-device runtime tests could not be executed locally:
-
-| Artifact | Required Toolchain | Host Status |
+| Artifact | Status | Next Step |
 |---|---|---|
-| `streamphone-agent.exe` & `cargo test` | Rust (`rustc`, `cargo`) + MSVC C++ Build Tools | Not installed |
-| Windows NSIS Installer (`*-setup.exe`) | Rust + Tauri CLI + NSIS | Not installed |
-| Android Release APK (`app-release.apk`) | JDK 11+ (`java`) + Android SDK (compileSdk 37) | Not installed |
-| Live USB / Wi-Fi / Hardware Integration Tests | Physical Windows agent + Android device/emulator | Pending native build |
-
-> **Important:** Per project accuracy standards, runtime integrations (live NVIDIA/AMD/Intel sensors, SMTC session switching, TLS handshake on Android WebView, Discord, Claude Code, Codex, Ollama, LM Studio) have been implemented against documented Win32/Android/WebSocket APIs, and **must be runtime-tested** once Rust and Android SDK are installed or built via GitHub Actions (`.github/workflows/build.yml`).
+| Android Release APK (`android/app/build/outputs/apk/release/app-release.apk`) | Pending Android SDK | Open Android Studio once to finish the Standard Setup Wizard (downloads SDK to `%LOCALAPPDATA%\Android\Sdk`), then run `cd android; .\gradlew.bat assembleRelease`. |

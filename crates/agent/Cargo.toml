@@ -32,6 +32,7 @@ tokio-tungstenite = { version = "0.26", default-features = false, features = ["c
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"], optional = true }
 rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"], optional = true }
+tower-service = "0.3"
 # Pairing phones over Wi-Fi: one-time codes, device secrets, the QR code.
 getrandom = "0.2"
 hmac = "0.12"
@@ -45,6 +46,7 @@ tracing-subscriber = "0.3"
 version = "0.58"
 features = [
   "Foundation",
+  "Foundation_Collections",
   "Media_Control",
   "Storage_Streams",
   "Win32_Foundation",

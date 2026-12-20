@@ -155,3 +155,27 @@ impl axum::serve::Listener for TlsListener {
         self.listener.local_addr()
     }
 }
+
+/// Serves an Axum `Router` over `TlsListener` while injecting `ConnectInfo<SocketAddr>`.
+#[cfg(feature = "https")]
+pub async fn serve(listener: TlsListener, router: axum::Router) -> std::io::Result<()> {
+    struct MakeSvc(axum::Router);
+
+    impl<'a> tower_service::Service<axum::serve::IncomingStream<'a, TlsListener>> for MakeSvc {
+        type Response = axum::Router;
+        type Error = std::convert::Infallible;
+        type Future = std::future::Ready<Result<Self::Response, Self::Error>>;
+
+        fn poll_ready(&mut self, _cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+
+        fn call(&mut self, stream: axum::serve::IncomingStream<'a, TlsListener>) -> Self::Future {
+            let addr = *stream.remote_addr();
+            let svc = self.0.clone().layer(axum::Extension(axum::extract::ConnectInfo(addr)));
+            std::future::ready(Ok(svc))
+        }
+    }
+
+    axum::serve(listener, MakeSvc(router)).await
+}

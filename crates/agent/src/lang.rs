@@ -17,17 +17,30 @@ const NAMES: &[(&str, [&str; 6])] = &[
     ("Home", ["Domů", "Domov", "Start", "Start", "Inicio", "Accueil"]),
     ("Work", ["Práce", "Práca", "Arbeit", "Praca", "Trabajo", "Travail"]),
     ("Deck", ["Deck", "Deck", "Deck", "Deck", "Deck", "Deck"]),
+    ("Windows Controls", ["Ovládání Windows", "Ovládanie Windows", "Windows-Steuerung", "Sterowanie Windows", "Controles de Windows", "Contrôles Windows"]),
     ("Clock", ["Hodiny", "Hodiny", "Uhr", "Zegar", "Reloj", "Horloge"]),
     ("Terminal", ["Terminál", "Terminál", "Terminal", "Terminal", "Terminal", "Terminal"]),
     ("Browser", ["Prohlížeč", "Prehliadač", "Browser", "Przeglądarka", "Navegador", "Navigateur"]),
     ("Snip", ["Výstřižek", "Výstrižok", "Ausschnitt", "Wycinek", "Recorte", "Capture"]),
+    ("Screenshot", ["Snímek", "Snímka", "Screenshot", "Zrzut", "Captura", "Capture"]),
+    ("Vol Up", ["Hlasitost +", "Hlasitosť +", "Lauter", "Głośniej", "Subir vol.", "Vol +"]),
+    ("Vol Down", ["Hlasitost −", "Hlasitosť −", "Leiser", "Ciszej", "Bajar vol.", "Vol −"]),
     ("Mute", ["Ztlumit", "Stlmiť", "Stumm", "Wycisz", "Silenciar", "Muet"]),
+    ("Mic Mute", ["Mikrofon", "Mikrofón", "Mikrofon", "Mikrofon", "Micrófono", "Micro"]),
+    ("Desktop ◀", ["Plocha ◀", "Plocha ◀", "Desktop ◀", "Pulpit ◀", "Escritorio ◀", "Bureau ◀"]),
+    ("Desktop ▶", ["Plocha ▶", "Plocha ▶", "Desktop ▶", "Pulpit ▶", "Escritorio ▶", "Bureau ▶"]),
     ("Lock", ["Zamknout", "Zamknúť", "Sperren", "Zablokuj", "Bloquear", "Verrouiller"]),
+    ("Lock PC", ["Zamknout PC", "Zamknúť PC", "PC sperren", "Zablokuj PC", "Bloquear PC", "Verrouiller PC"]),
+    ("Sleep", ["Uspat", "Uspať", "Ruhezustand", "Uśpij", "Suspender", "Veille"]),
+    ("Restart", ["Restartovat", "Reštartovať", "Neustart", "Uruchom ponownie", "Reiniciar", "Redémarrer"]),
+    ("Shutdown", ["Vypnout", "Vypnúť", "Herunterfahren", "Zamknij", "Apagar", "Éteindre"]),
     ("Files", ["Soubory", "Súbory", "Dateien", "Pliki", "Archivos", "Fichiers"]),
     ("Task Manager", ["Správce úloh", "Správca úloh", "Task-Manager", "Menedżer zadań", "Administrador de tareas", "Gestionnaire des tâches"]),
+    ("Task Mgr", ["Správce úloh", "Správca úloh", "Task-Mgr", "Menedżer", "Tareas", "Tâches"]),
     ("Settings", ["Nastavení", "Nastavenia", "Einstellungen", "Ustawienia", "Ajustes", "Paramètres"]),
     ("Play / pause", ["Přehrát / pauza", "Prehrať / pauza", "Wiedergabe / Pause", "Odtwórz / pauza", "Reproducir / pausa", "Lecture / pause"]),
     ("Display off", ["Vypnout displej", "Vypnúť displej", "Bildschirm aus", "Wyłącz ekran", "Apagar pantalla", "Éteindre l'écran"]),
+    ("Display Off", ["Vypnout displej", "Vypnúť displej", "Bildschirm aus", "Wyłącz ekran", "Apagar pantalla", "Éteindre l'écran"]),
 ];
 
 /// The question on the PC's screen when a phone asks to connect, in the
@@ -119,7 +132,7 @@ mod tests {
             for widget in &page.widgets {
                 for button in widget.config.get("buttons").and_then(Value::as_array).into_iter().flatten() {
                     let label = button["label"].as_str().unwrap();
-                    assert!(matches!(label, "VS Code" | "Spotify") || translate(label, "cs").is_some(), "button {label} has no translations");
+                    assert!(matches!(label, "VS Code" | "Spotify" | "Chrome" | "Edge" | "Discord" | "Steam" | "OBS") || translate(label, "cs").is_some(), "button {label} has no translations");
                 }
             }
         }

@@ -247,7 +247,7 @@ mod tests {
         let cfg: Config = serde_json::from_str(DEFAULT_CONFIG).unwrap();
         assert!(!cfg.pages.is_empty());
         assert!(matches!(cfg.button_action("home-deck", 0), Some(Action::Launch { .. })));
-        assert!(matches!(cfg.button_action("deck-main", 6), Some(Action::Keys { .. })));
+        assert!(matches!(cfg.button_action("deck-main", 7), Some(Action::Keys { .. })));
         assert!(cfg.button_action("home-deck", 99).is_none());
         assert!(cfg.button_action("nope", 0).is_none());
     }
