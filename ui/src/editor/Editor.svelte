@@ -183,7 +183,15 @@
     const old = theme();
     const bg = typeof old.background === 'string' ? { image: old.background } : old.background;
     const wall = bg?.image ? { image: bg.image, fit: bg.fit, dim: bg.dim, blur: bg.blur } : undefined;
-    cfg!.theme = { preset: name, ...(wall ? { background: JSON.parse(JSON.stringify(wall)) } : {}), ...(old.font?.file ? { font: { file: old.font.file } } : {}) };
+    const keptFont = {
+      ...(old.font?.file ? { file: old.font.file } : {}),
+      ...(old.font?.scale && old.font.scale !== 1 ? { scale: old.font.scale } : {}),
+    };
+    cfg!.theme = {
+      preset: name,
+      ...(wall ? { background: JSON.parse(JSON.stringify(wall)) } : {}),
+      ...(Object.keys(keptFont).length ? { font: keptFont } : {}),
+    };
   }
 
   function setFx<K extends keyof Fx>(key: K, value: Fx[K]) {
@@ -336,6 +344,15 @@
     const font = { ...t.font };
     if (value) font[key] = value;
     else delete font[key];
+    t.font = font;
+  }
+
+  function setFontScale(value: number) {
+    const t = theme();
+    const font = { ...t.font };
+    const rounded = Math.round(Math.min(1.5, Math.max(0.75, value)) * 100) / 100;
+    if (Math.abs(rounded - 1) < 0.005) delete font.scale;
+    else font.scale = rounded;
     t.font = font;
   }
 
@@ -799,7 +816,7 @@
     w.config = config;
   }
 
-  function setStyle(key: 'accent' | 'text' | 'background' | 'opacity' | 'border', value: string | number | boolean | undefined) {
+  function setStyle(key: 'accent' | 'text' | 'background' | 'opacity' | 'border' | 'fontScale', value: string | number | boolean | undefined) {
     const w = widget!;
     const style: Record<string, unknown> = { ...w.style };
     if (value === undefined || value === '') delete style[key];
@@ -1471,6 +1488,7 @@
                 {@render swatches(widget.style?.background, (v) => setStyle('background', v))}
               </div>
               {@render slider(t('Průhlednost'), 1 - (widget.style?.opacity ?? look.card.opacity), 0, 1, 0.05, (v) => setStyle('opacity', Math.round((1 - v) * 100) / 100))}
+              {@render slider('Font size', Math.round((widget.style?.fontScale ?? look.font.scale ?? 1) * 100), 75, 150, 5, (v) => setStyle('fontScale', Math.round(v) / 100), '%')}
               <div class="actions">
                 <button class="btn" onclick={() => delete widget.style} disabled={!widget.style}>{t('Vzhled podle motivu')}</button>
                 <button class="btn danger" onclick={removeWidget}>{t('Smazat widget')}</button>
@@ -1652,6 +1670,13 @@
           <p class="hint">{@html t('Obrázky se ukládají do složky <code>assets</code> vedle nastavení. K tapetě se hodí průhledné karty (záložka Karty).')}</p>
         {:else if tab === 'font'}
           <h2>{t('Písmo')}</h2>
+          {@render slider('Font size', Math.round((look.font.scale ?? 1) * 100), 75, 150, 5, (v) => setFontScale(v / 100), '%')}
+          <div class="actions" style="margin-bottom:10px">
+            <button class="btn" onclick={() => setFontScale(0.85)}>Compact (85%)</button>
+            <button class="btn" onclick={() => setFontScale(1)}>Standard (100%)</button>
+            <button class="btn" onclick={() => setFontScale(1.15)}>Large (115%)</button>
+            <button class="btn" onclick={() => setFontScale(1.3)}>XL (130%)</button>
+          </div>
           <label class="row">
             <span>{t('Styl')}</span>
             <select value={look.font.family ?? ''} onchange={(e) => setFont('family', str(e))}>

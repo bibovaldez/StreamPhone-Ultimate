@@ -432,8 +432,9 @@
   }
   .name {
     margin-top: 1.5vmin;
-    font-size: 2.6vmin;
+    font-size: calc(2.65vmin * var(--font-scale, 1));
     font-weight: 600;
+    letter-spacing: -0.005em;
     color: var(--label, var(--label-default, var(--dim)));
     max-width: 100%;
     white-space: nowrap;

@@ -44,6 +44,8 @@ export interface FontLook {
   family?: string;
   /** Font file in the assets folder (.ttf, .otf, .woff, .woff2). */
   file?: string;
+  /** Global font scale multiplier (0.75–1.5, default 1). */
+  scale?: number;
 }
 
 export type Corners = 'plain' | 'cut' | 'brackets';
@@ -97,6 +99,8 @@ export interface WidgetStyle {
   opacity?: number;
   radius?: number;
   border?: boolean;
+  /** Per-widget font scale multiplier (0.75–1.5). Overrides theme.font.scale. */
+  fontScale?: number;
 }
 
 export interface Theme {
@@ -493,6 +497,11 @@ function fontFamily(font: FontLook): string | null {
   return parts.length ? `${parts.join(', ')}, system-ui, sans-serif` : null;
 }
 
+function clampFontScale(scale: number | undefined): number | undefined {
+  if (scale === undefined || !Number.isFinite(scale)) return undefined;
+  return Math.round(Math.min(1.5, Math.max(0.75, scale)) * 100) / 100;
+}
+
 /** The theme as CSS variables (inline style of the element it applies to). */
 export function themeVars(theme: Theme): string {
   const { colors: c, card } = theme;
@@ -511,6 +520,7 @@ export function themeVars(theme: Theme): string {
     '--radius': `${card.radius}vmin`,
     '--gap': `${theme.gap}vmin`,
     '--card-blur': card.blur > 0 && card.opacity < 1 ? `blur(${card.blur}vmin)` : 'none',
+    '--font-scale': String(clampFontScale(theme.font.scale) ?? 1),
   };
   // Always both, so a page with its own theme does not inherit the flat or
   // the lifted look of the theme around it.
@@ -591,6 +601,8 @@ export function widgetVars(theme: Theme, style: WidgetStyle | undefined): string
   }
   if (style.radius !== undefined) vars['--radius'] = `${style.radius}vmin`;
   if (style.border !== undefined) vars['--line'] = style.border ? theme.colors.line : 'transparent';
+  const fontScale = clampFontScale(style.fontScale);
+  if (fontScale !== undefined) vars['--font-scale'] = String(fontScale);
   return toStyle(vars);
 }
 

@@ -683,6 +683,17 @@
               />
             </div>
             <div class="form-row">
+              <span class="lbl">Font Size ({Math.round((selectedWidget.style?.fontScale ?? themeObj().font?.scale ?? 1) * 100)}%)</span>
+              <input
+                type="range"
+                min="0.75"
+                max="1.5"
+                step="0.05"
+                value={selectedWidget.style?.fontScale ?? themeObj().font?.scale ?? 1}
+                oninput={(e) => updateWidgetStyle({ fontScale: Number((e.currentTarget as HTMLInputElement).value) })}
+              />
+            </div>
+            <div class="form-row">
               <span class="lbl">Show Border</span>
               <input
                 type="checkbox"
@@ -1192,6 +1203,21 @@
                 oninput={(e) =>
                   patchTheme((t) => {
                     t.card = { ...(t.card ?? {}), radius: Number((e.currentTarget as HTMLInputElement).value) };
+                  })}
+              />
+            </div>
+            <div class="form-row">
+              <span class="lbl">Font Size ({Math.round((themeObj().font?.scale ?? 1) * 100)}%)</span>
+              <input
+                type="range"
+                min="0.75"
+                max="1.5"
+                step="0.05"
+                value={themeObj().font?.scale ?? 1}
+                oninput={(e) =>
+                  patchTheme((t) => {
+                    const v = Number((e.currentTarget as HTMLInputElement).value);
+                    t.font = { ...(t.font ?? {}), scale: v };
                   })}
               />
             </div>

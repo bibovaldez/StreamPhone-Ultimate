@@ -362,7 +362,7 @@
     overflow: hidden;
   }
   .media.phonebox {
-    padding: 2.3vmin 2.8vmin;
+    padding: 2.6vmin 3vmin;
   }
   .glow {
     --text: #fff;
@@ -423,7 +423,7 @@
     align-items: center;
     padding: 0.45vmin 1.2vmin;
     border-radius: 99px;
-    font-size: 2.1vmin;
+    font-size: calc(2.15vmin * var(--font-scale, 1));
     font-weight: 650;
     background: rgba(255, 255, 255, 0.1);
     color: var(--dim);
@@ -453,16 +453,16 @@
     min-height: 0;
   }
   .pb-art {
-    width: 13.8vmin;
-    height: 13.8vmin;
+    width: 16.2vmin;
+    height: 16.2vmin;
     flex: none;
-    border-radius: 2vmin;
+    border-radius: 2.4vmin;
     background: var(--card-hi);
     color: var(--mute);
     display: grid;
     place-items: center;
     overflow: hidden;
-    margin-right: 2.4vmin;
+    margin-right: 2.6vmin;
     box-shadow: 0 1vmin 2.4vmin rgba(0, 0, 0, 0.5);
   }
   .pb-art img {
@@ -482,12 +482,12 @@
     align-items: center;
     justify-content: space-between;
     min-height: 2.8vmin;
-    margin-bottom: 0.35vmin;
+    margin-bottom: 0.4vmin;
   }
   .pb-app {
-    font-size: 2vmin;
-    font-weight: 800;
-    letter-spacing: 0.1em;
+    font-size: calc(2.15vmin * var(--font-scale, 1));
+    font-weight: 700;
+    letter-spacing: 0.08em;
     white-space: nowrap;
   }
   .pb-vis {
@@ -497,10 +497,10 @@
     margin-left: 1vmin;
   }
   .pb-title {
-    font-size: 3.7vmin;
+    font-size: calc(4.4vmin * var(--font-scale, 1));
     font-weight: 700;
-    letter-spacing: -0.015em;
-    line-height: 1.15;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -510,9 +510,11 @@
     font-weight: 500;
   }
   .pb-artist {
-    font-size: 2.6vmin;
+    font-size: calc(3vmin * var(--font-scale, 1));
+    font-weight: 500;
+    letter-spacing: -0.01em;
     color: var(--dim);
-    margin-top: 0.3vmin;
+    margin-top: 0.45vmin;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -549,9 +551,10 @@
     box-shadow: 0 0.2vmin 0.8vmin rgba(0, 0, 0, 0.5);
   }
   .pb-times {
-    margin-top: 0.7vmin;
-    min-height: 2.4vmin;
-    font-size: 2vmin;
+    margin-top: 0.8vmin;
+    min-height: 2.6vmin;
+    font-size: calc(2.3vmin * var(--font-scale, 1));
+    color: var(--dim);
   }
   .pb-bottom {
     display: flex;
@@ -617,9 +620,9 @@
     margin: 0 0.8vmin;
   }
   .pb-vol-num {
-    width: 3.8vmin;
+    width: 4.4vmin;
     text-align: right;
-    font-size: 2.2vmin;
+    font-size: calc(2.45vmin * var(--font-scale, 1));
     font-weight: 600;
     color: var(--dim);
     flex: none;
@@ -674,9 +677,10 @@
     text-overflow: ellipsis;
   }
   .title {
-    font-size: 3.9vmin;
-    font-weight: 650;
-    letter-spacing: -0.01em;
+    font-size: calc(4.1vmin * var(--font-scale, 1));
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.14;
   }
   .title.idle {
     color: var(--dim);
@@ -684,8 +688,9 @@
   }
   .artist {
     color: var(--dim);
-    font-size: 3vmin;
-    margin-top: 0.25vmin;
+    font-size: calc(3.05vmin * var(--font-scale, 1));
+    letter-spacing: -0.01em;
+    margin-top: 0.3vmin;
   }
   .source-row {
     display: flex;
@@ -694,7 +699,7 @@
   }
   .app-pill,
   .status-pill {
-    font-size: 1.9vmin;
+    font-size: calc(2vmin * var(--font-scale, 1));
     font-weight: 700;
     padding: 0.25vmin 0.9vmin;
     border-radius: 99px;
@@ -731,9 +736,9 @@
   .times {
     display: flex;
     justify-content: space-between;
-    font-size: 2.2vmin;
+    font-size: calc(2.3vmin * var(--font-scale, 1));
     font-weight: 600;
-    color: var(--mute);
+    color: var(--dim);
     min-height: 2.8vmin;
     margin-top: 0.6vmin;
     font-variant-numeric: tabular-nums;

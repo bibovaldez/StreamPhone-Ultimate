@@ -181,17 +181,18 @@
     text-align: center;
   }
   .app {
-    font-size: 2.5vmin;
+    font-size: calc(2.55vmin * var(--font-scale, 1));
     font-weight: 700;
+    letter-spacing: -0.01em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .dock-items .app {
-    font-size: 2.1vmin;
+    font-size: calc(2.15vmin * var(--font-scale, 1));
   }
   .title {
-    font-size: 2vmin;
+    font-size: calc(2.05vmin * var(--font-scale, 1));
     color: var(--dim);
     white-space: nowrap;
     overflow: hidden;

@@ -366,7 +366,7 @@
     overflow: hidden;
   }
   .row-box {
-    padding: 1.4vmin 1.6vmin 1vmin;
+    padding: 1.6vmin 1.8vmin 1.1vmin;
     border-radius: var(--radius);
     background: var(--edges, none), var(--sheen), var(--card);
     border: var(--line-w, 1px) solid var(--line);
@@ -385,9 +385,9 @@
     flex: 0 0 auto;
   }
   .b-head {
-    font-size: 2vmin;
-    font-weight: 800;
-    letter-spacing: 0.08em;
+    font-size: calc(2.25vmin * var(--font-scale, 1));
+    font-weight: 700;
+    letter-spacing: 0.07em;
     line-height: 1.1;
     color: var(--dim);
     white-space: nowrap;
@@ -395,30 +395,36 @@
     text-overflow: ellipsis;
   }
   .b-val {
-    font-size: 4.5vmin;
+    font-size: calc(5.5vmin * var(--font-scale, 1));
     font-weight: 700;
-    line-height: 1.08;
-    margin-top: 0.4vmin;
+    letter-spacing: -0.03em;
+    line-height: 1.04;
+    margin-top: 0.5vmin;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .quad-box .b-val {
+    font-size: calc(4.7vmin * var(--font-scale, 1));
+  }
   .b-val.na {
-    font-size: 3.4vmin;
+    font-size: calc(3.8vmin * var(--font-scale, 1));
     color: var(--mute);
   }
   .b-val small {
-    font-size: 0.48em;
+    font-size: 0.46em;
     font-weight: 600;
+    letter-spacing: 0;
     color: var(--dim);
     margin-left: 0.18em;
   }
   .b-sub {
-    font-size: 2vmin;
-    color: var(--mute);
+    font-size: calc(2.3vmin * var(--font-scale, 1));
+    font-weight: 500;
+    color: var(--dim);
     line-height: 1.2;
-    margin-top: 0.25vmin;
+    margin-top: 0.35vmin;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

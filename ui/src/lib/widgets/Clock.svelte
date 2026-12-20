@@ -55,11 +55,11 @@
     const c = def.config ?? {};
     const css: string[] = [];
     const defaultSize = phoneboxMode
-      ? Math.min(13.5, h * 3.1, w * 2.3)
+      ? Math.min(18.5, h * 4.2, w * 3.2)
       : Math.min(40, w * 4.2, h * 7.5);
     css.push(`--clock-size:${c.size ?? defaultSize}vmin`);
     if (c.weight) css.push(`--clock-weight:${c.weight}`);
-    else if (phoneboxMode) css.push('--clock-weight:300');
+    else if (phoneboxMode) css.push('--clock-weight:350');
     if (c.color) css.push(`--clock-color:${c.color}`);
     if (c.font) css.push(`--clock-font:${c.font}`);
     if (c.align) css.push(`--clock-align:${c.align === 'center' ? 'center' : c.align === 'right' ? 'flex-end' : 'flex-start'}`);
@@ -269,7 +269,7 @@
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    padding: 0.8vmin 1.2vmin;
+    padding: 1vmin 1.4vmin;
   }
   .clock.phonebox {
     justify-content: space-between;
@@ -280,8 +280,9 @@
     flex-wrap: nowrap;
     max-width: 100%;
     overflow: hidden;
-    font-size: 2.15vmin;
+    font-size: calc(2.35vmin * var(--font-scale, 1));
     font-weight: 550;
+    letter-spacing: -0.005em;
     color: var(--dim);
     white-space: nowrap;
   }
@@ -331,11 +332,11 @@
   .s-unread {
     flex: none;
     margin-left: 0.8vmin;
-    padding: 0.15vmin 0.85vmin;
+    padding: 0.2vmin 0.9vmin;
     border-radius: 99px;
     background: rgba(10, 132, 255, 0.22);
     color: var(--accent);
-    font-size: 1.85vmin;
+    font-size: calc(2.05vmin * var(--font-scale, 1));
     font-weight: 700;
   }
   .clock-main {
@@ -345,39 +346,43 @@
     min-width: 0;
   }
   .time {
-    font-size: var(--clock-size, 17vmin);
+    font-size: calc(var(--clock-size, 17vmin) * var(--font-scale, 1));
     font-weight: var(--clock-weight, 500);
     color: var(--clock-color, inherit);
     font-family: var(--clock-font, inherit);
-    line-height: 0.96;
-    letter-spacing: -0.045em;
+    line-height: 0.92;
+    letter-spacing: -0.04em;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   .secs {
     font-size: 0.3em;
     color: var(--mute);
-    margin-left: 0.3em;
+    margin-left: 0.28em;
     letter-spacing: 0;
     font-weight: 600;
   }
   .secs.super {
     vertical-align: super;
-    font-size: 0.28em;
+    font-size: 0.26em;
     font-weight: 400;
     color: var(--dim);
-    margin-left: 0.18em;
+    margin-left: 0.16em;
   }
   .date {
     margin-top: calc(var(--clock-size, 17vmin) * 0.12);
-    font-size: calc(var(--clock-size, 17vmin) * 0.2);
+    font-size: calc(var(--clock-size, 17vmin) * 0.2 * var(--font-scale, 1));
+    letter-spacing: -0.015em;
     white-space: nowrap;
     font-weight: 600;
   }
   .phonebox .date {
-    margin-top: 0.7vmin;
-    font-size: 2.9vmin;
+    margin-top: 1.1vmin;
+    font-size: calc(3.45vmin * var(--font-scale, 1));
     font-weight: 500;
+    color: var(--text);
+    opacity: 0.84;
+    letter-spacing: -0.015em;
   }
   .date::first-letter {
     text-transform: uppercase;
@@ -389,10 +394,10 @@
     max-width: 100%;
   }
   .w-ico {
-    width: 6.2vmin;
-    height: 6.2vmin;
+    width: 6.6vmin;
+    height: 6.6vmin;
     flex: none;
-    margin-right: 1.2vmin;
+    margin-right: 1.4vmin;
   }
   .w-ico svg {
     width: 100%;
@@ -400,10 +405,11 @@
     display: block;
   }
   .w-temp {
-    font-size: 5.4vmin;
+    font-size: calc(6.2vmin * var(--font-scale, 1));
     font-weight: 350;
+    letter-spacing: -0.03em;
     line-height: 1;
-    margin-right: 1.5vmin;
+    margin-right: 1.6vmin;
     flex: none;
     font-variant-numeric: tabular-nums;
   }
@@ -413,23 +419,26 @@
     flex-direction: column;
   }
   .w-cond {
-    font-size: 2.25vmin;
+    font-size: calc(2.65vmin * var(--font-scale, 1));
     font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
     color: var(--text);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .w-sub {
-    font-size: 1.95vmin;
-    color: var(--mute);
-    margin-top: 0.15vmin;
+    font-size: calc(2.25vmin * var(--font-scale, 1));
+    color: var(--dim);
+    line-height: 1.25;
+    margin-top: 0.25vmin;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .w-na {
-    font-size: 2.1vmin;
+    font-size: calc(2.25vmin * var(--font-scale, 1));
     color: var(--mute);
   }
   .big {
@@ -438,10 +447,10 @@
     border-color: transparent;
   }
   .big .time {
-    font-size: var(--clock-size, 40vmin);
+    font-size: calc(var(--clock-size, 40vmin) * var(--font-scale, 1));
   }
   .big .date {
-    font-size: 5vmin;
+    font-size: calc(5vmin * var(--font-scale, 1));
     margin-top: 4vmin;
   }
 </style>
