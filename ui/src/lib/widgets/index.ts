@@ -11,15 +11,19 @@ import FanSpeed from './FanSpeed.svelte';
 import Latency from './Latency.svelte';
 import Media from './Media.svelte';
 import Models from './Models.svelte';
+import Notifications from './Notifications.svelte';
 import Notificator from './Notificator.svelte';
 import Processes from './Processes.svelte';
+import QuickControls from './QuickControls.svelte';
 import System from './System.svelte';
 import SystemMetrics from './SystemMetrics.svelte';
+import Taskbar from './Taskbar.svelte';
 import Timer from './Timer.svelte';
 import Todo from './Todo.svelte';
 import TopCpu from './TopCpu.svelte';
 import TopRam from './TopRam.svelte';
 import Uptime from './Uptime.svelte';
+import Weather from './Weather.svelte';
 import WifiSignal from './WifiSignal.svelte';
 
 /** Widget registry: `type` in config.json → component. */
@@ -29,6 +33,7 @@ export const widgets: Record<string, Component<{ def: WidgetDef; grid?: { cols: 
   battery: Battery,
   calendar: Calendar,
   clock: Clock,
+  controls: QuickControls,
   deck: Deck,
   discord: Discord,
   fans: FanSpeed,
@@ -36,14 +41,17 @@ export const widgets: Record<string, Component<{ def: WidgetDef; grid?: { cols: 
   media: Media,
   metrics: SystemMetrics,
   models: Models,
+  notifications: Notifications,
   notificator: Notificator,
   processes: Processes,
   system: System,
+  taskbar: Taskbar,
   timer: Timer,
   todo: Todo,
   'top-cpu': TopCpu,
   'top-ram': TopRam,
   uptime: Uptime,
   visualizer: AudioVisualizer,
+  weather: Weather,
   wifi: WifiSignal,
 };

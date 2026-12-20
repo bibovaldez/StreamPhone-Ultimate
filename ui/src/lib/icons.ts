@@ -736,6 +736,36 @@ export const brands: Record<string, { title: string; path: string; hex: string }
   'openai': siOpenai,
   'claude': siClaude,
   'anthropic': siAnthropic,
+  'antigravity': {
+    title: 'Antigravity',
+    hex: '38BDF8',
+    path: 'M12 2L3.5 21h3.6l1.8-4.2h6.2L16.9 21h3.6L12 2zm0 5.6l2.1 5.2H9.9L12 7.6zM2.5 14.5c3.5-2.6 15.5-2.6 19 0 .4.3.1.9-.4.8-3.8-1.1-14.4-1.1-18.2 0-.5.1-.8-.5-.4-.8z',
+  },
+  'gemini': {
+    title: 'Gemini',
+    hex: '8E75B2',
+    path: 'M12 1c.9 5.6 5.4 10.1 11 11-5.6.9-10.1 5.4-11 11-.9-5.6-5.4-10.1-11-11C6.6 11.1 11.1 6.6 12 1z',
+  },
+  'vscode': {
+    title: 'VS Code',
+    hex: '007ACC',
+    path: 'M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z',
+  },
+  'msedge': {
+    title: 'Microsoft Edge',
+    hex: '0078D7',
+    path: 'M21.86 17.86c-.28.15-.57.28-.87.39-1.18.43-2.46.65-3.79.65-5.12 0-9.27-3.83-9.27-8.55 0-1.91.68-3.68 1.83-5.11C5.93 6.22 3.12 9.69 3.12 13.8c0 5.04 4.09 9.13 9.13 9.13 3.98 0 7.36-2.55 8.61-6.11.42.34.81.69 1 1.04zm-9.61-16.8C6.65 1.06 2 5.45 2 10.95c0 1.3.26 2.54.73 3.67.5-3.44 3.47-6.08 7.05-6.08 2.41 0 4.54 1.2 5.83 3.03.52.73.84 1.58.95 2.5 3.17-.46 5.44-2.56 5.44-5.22 0-4.3-4.37-7.79-9.75-7.79z',
+  },
+  'teams': {
+    title: 'Microsoft Teams',
+    hex: '6264A7',
+    path: 'M20.625 8.127h-4.5c-.62 0-1.125.504-1.125 1.125v5.625c0 1.864 1.51 3.375 3.375 3.375s3.375-1.51 3.375-3.375V9.252c0-.62-.504-1.125-1.125-1.125zM18.375 7.5a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5zM13.5 6.75a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM15 8.25H6.75A1.5 1.5 0 0 0 5.25 9.75v6.75A5.25 5.25 0 0 0 10.5 21.75h1.5a5.25 5.25 0 0 0 5.25-5.25v-6a2.25 2.25 0 0 0-2.25-2.25zM10.5 12H8.625v5.25h-1.5V12H5.25v-1.5h5.25V12z',
+  },
+  'youtubemusic': {
+    title: 'YouTube Music',
+    hex: 'FF0000',
+    path: 'M12 0C5.376 0 0 5.376 0 12s5.376 12 12 12 12-5.376 12-12S18.624 0 12 0zm0 19.104c-3.924 0-7.104-3.18-7.104-7.104S8.076 4.896 12 4.896s7.104 3.18 7.104 7.104-3.18 7.104-7.104 7.104zm0-13.332c-3.432 0-6.228 2.796-6.228 6.228S8.568 18.228 12 18.228s6.228-2.796 6.228-6.228S15.432 5.772 12 5.772zM9.684 15.54V8.46L15.816 12l-6.132 3.54z',
+  },
   'ollama': siOllama,
   'figma': siFigma,
   'canva': siCanva,
@@ -772,8 +802,43 @@ export const iconGroups: [string, string[]][] = [
   ['symbols', ['star', 'heart', 'heart-crack', 'thumbs-up', 'thumbs-down', 'face-slightly-smiling', 'face-slightly-frowning', 'face-grinning', 'face-angry', 'party-popper', 'sparkles', 'sparkle', 'flame', 'rocket', 'crown', 'gem', 'trophy', 'medal', 'award', 'gift', 'cake', 'coffee', 'beer', 'wine', 'pizza', 'ghost', 'skull', 'bot', 'cat', 'dog', 'bird', 'fish', 'rabbit', 'paw-print', 'bug', 'leaf', 'flower', 'flower-2', 'trees', 'tree-pine', 'mountain', 'sunrise', 'sunset', 'cloud-sun', 'cloud-rain', 'cloud-snow', 'snowflake', 'rainbow', 'umbrella', 'droplet', 'waves-horizontal', 'wind']],
   ['arrows', ['arrow-up', 'arrow-down', 'arrow-left', 'arrow-right', 'chevron-up', 'chevron-down', 'chevron-left', 'chevron-right', 'arrow-up-right', 'corner-down-left', 'move-up', 'move-down', 'maximize-2', 'minimize-2', 'expand', 'shrink', 'plus', 'minus', 'x', 'check', 'circle-check', 'circle-x', 'circle-exclamation-point', 'circle-question-mark', 'info', 'triangle-exclamation-point', 'ban', 'octagon-x']],
   ['dev', ['terminal', 'square-terminal', 'code', 'code-xml', 'braces', 'brackets', 'binary', 'git-branch', 'git-commit-horizontal', 'git-pull-request', 'git-merge', 'bug-play', 'container', 'box', 'package', 'boxes', 'workflow', 'network', 'webhook', 'brain', 'brain-circuit', 'sparkles', 'bot-message-square']],
-  ['brands', ['discord', 'twitch', 'youtube', 'kick', 'streamlabs', 'obsstudio', 'elgato', 'tiktok', 'instagram', 'x-logo', 'threads', 'bluesky', 'mastodon', 'facebook', 'messenger', 'reddit', 'whatsapp', 'telegram', 'signal-app', 'slack', 'zoom', 'spotify', 'applemusic', 'soundcloud', 'tidal', 'netflix', 'crunchyroll', 'steam', 'steamdeck', 'epicgames', 'playstation', 'battledotnet', 'riotgames', 'ea', 'ubisoft', 'github', 'git', 'docker', 'nodedotjs', 'python', 'rust', 'jetbrains', 'vscodium', 'openai', 'claude', 'anthropic', 'ollama', 'figma', 'canva', 'blender', 'davinciresolve', 'audacity', 'vlcmediaplayer', 'notion', 'googlechrome', 'firefox', 'brave', 'google', 'gmail', 'googledrive', 'dropbox', 'wikipedia', 'patreon', 'kofi', 'paypal', 'android', 'apple', 'linux', 'ubuntu']],
+  ['brands', ['antigravity', 'claude', 'anthropic', 'gemini', 'openai', 'ollama', 'googlechrome', 'msedge', 'firefox', 'brave', 'vscode', 'vscodium', 'github', 'git', 'docker', 'discord', 'slack', 'teams', 'messenger', 'whatsapp', 'telegram', 'signal-app', 'zoom', 'spotify', 'youtubemusic', 'youtube', 'applemusic', 'soundcloud', 'tidal', 'netflix', 'crunchyroll', 'steam', 'steamdeck', 'epicgames', 'playstation', 'battledotnet', 'riotgames', 'ea', 'ubisoft', 'obsstudio', 'twitch', 'kick', 'streamlabs', 'elgato', 'tiktok', 'instagram', 'x-logo', 'threads', 'bluesky', 'mastodon', 'facebook', 'reddit', 'nodedotjs', 'python', 'rust', 'jetbrains', 'figma', 'canva', 'blender', 'davinciresolve', 'audacity', 'vlcmediaplayer', 'notion', 'google', 'gmail', 'googledrive', 'dropbox', 'wikipedia', 'patreon', 'kofi', 'paypal', 'android', 'apple', 'linux', 'ubuntu']],
 ];
 
 /** Every name a key may use. */
 export const iconNames = [...Object.keys(icons), ...Object.keys(brands)];
+
+/** Maps a Windows executable or app name to its crisp brand icon and accent colour. */
+export function iconForApp(nameOrExe: string): { icon: string; color: string } {
+  const s = (nameOrExe || '').toLowerCase();
+  if (s.includes('antigravity')) return { icon: 'antigravity', color: 'cyan' };
+  if (s.includes('claude')) return { icon: 'claude', color: 'orange' };
+  if (s.includes('gemini')) return { icon: 'gemini', color: 'purple' };
+  if (s.includes('chatgpt') || s.includes('openai')) return { icon: 'openai', color: 'mint' };
+  if (s.includes('chrome')) return { icon: 'googlechrome', color: 'cyan' };
+  if (s.includes('msedge') || s.includes('edge')) return { icon: 'msedge', color: 'blue' };
+  if (s.includes('firefox')) return { icon: 'firefox', color: 'orange' };
+  if (s.includes('brave')) return { icon: 'brave', color: 'orange' };
+  if (s.includes('code') || s.includes('vscode')) return { icon: 'vscode', color: 'blue' };
+  if (s.includes('discord')) return { icon: 'discord', color: 'indigo' };
+  if (s.includes('spotify')) return { icon: 'spotify', color: 'green' };
+  if (s.includes('youtube')) return { icon: 'youtubemusic', color: 'red' };
+  if (s.includes('steam')) return { icon: 'steam', color: 'purple' };
+  if (s.includes('obs')) return { icon: 'obsstudio', color: 'pink' };
+  if (s.includes('slack')) return { icon: 'slack', color: 'purple' };
+  if (s.includes('teams')) return { icon: 'teams', color: 'indigo' };
+  if (s.includes('whatsapp')) return { icon: 'whatsapp', color: 'green' };
+  if (s.includes('telegram')) return { icon: 'telegram', color: 'cyan' };
+  if (s.includes('messenger')) return { icon: 'messenger', color: 'blue' };
+  if (s.includes('zoom')) return { icon: 'zoom', color: 'blue' };
+  if (s.includes('vlc')) return { icon: 'vlcmediaplayer', color: 'orange' };
+  if (s.includes('figma')) return { icon: 'figma', color: 'pink' };
+  if (s.includes('blender')) return { icon: 'blender', color: 'orange' };
+  if (s.includes('notion')) return { icon: 'notion', color: 'white' };
+  if (s.includes('explorer')) return { icon: 'folder', color: 'yellow' };
+  if (s.includes('terminal') || s.includes('wt.exe') || s.includes('powershell') || s.includes('cmd')) return { icon: 'terminal', color: 'graphite' };
+  if (s.includes('taskmgr')) return { icon: 'activity', color: 'mint' };
+  if (s.includes('settings')) return { icon: 'settings', color: 'gray' };
+  if (s.includes('streamphone')) return { icon: 'smartphone', color: 'cyan' };
+  return { icon: 'app-window', color: 'blue' };
+}

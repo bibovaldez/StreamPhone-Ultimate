@@ -9,6 +9,7 @@
     Move,
     Palette,
     Plus,
+    RotateCcw,
     Search,
     Sliders,
     Trash2,
@@ -16,8 +17,12 @@
     X,
   } from '@lucide/svelte';
   import { buzz, conn } from './conn.svelte';
+  import { BUTTON_PRESETS, BUTTON_PRESET_CATEGORIES } from './buttonPresets';
+  import Glyph from './Glyph.svelte';
   import { gridOf } from './grid';
+  import { brands, iconForApp, iconGroups } from './icons';
   import {
+    BUILTIN_PROFILES,
     createCustomProfile,
     deleteCustomProfile,
     ensureProfiles,
@@ -25,7 +30,8 @@
     importConfigJson,
     switchProfile,
   } from './profiles';
-  import { presets, type ThemeDef } from './theme';
+  import { color as resolveColor, presets, presetNames, type ThemeDef } from './theme';
+  import PagePlannerModal from './PagePlannerModal.svelte';
   import type { Action, Config, DeckButton, PageDef, WidgetDef } from './types';
 
   let {
@@ -47,7 +53,26 @@
   let newProfileName = $state('');
   let importText = $state('');
   let showImport = $state(false);
+  let showPagePlanner = $state(false);
   let saveNotice = $state<string | null>(null);
+  let presetCat = $state<'all' | 'media' | 'apps' | 'controls'>('all');
+  let iconCat = $state('brands');
+  let iconSearch = $state('');
+  let confirmResetPages = $state(false);
+
+  const visiblePresets = $derived(
+    presetCat === 'all' ? BUTTON_PRESETS : BUTTON_PRESETS.filter((p) => p.category === presetCat),
+  );
+  const allPickerIcons = [...new Set(iconGroups.flatMap(([, list]) => list))];
+  const visibleIcons = $derived.by(() => {
+    const q = iconSearch.trim().toLowerCase();
+    if (q) {
+      return allPickerIcons
+        .filter((name) => name.includes(q) || (brands[name]?.title ?? '').toLowerCase().includes(q))
+        .slice(0, 60);
+    }
+    return (iconGroups.find(([g]) => g === iconCat)?.[1] ?? []).slice(0, 60);
+  });
 
   const config = $derived(conn.config);
   const page = $derived(config?.pages[pageIndex] ?? config?.pages[0]);
@@ -58,9 +83,13 @@
 
   const WIDGET_LIBRARY: { type: string; name: string; w: number; h: number; desc: string }[] = [
     { type: 'clock', name: 'Digital Clock', w: 4, h: 4, desc: 'Large clock & date' },
+    { type: 'weather', name: 'Weather', w: 4, h: 3, desc: 'Live temperature & forecast' },
     { type: 'media', name: 'Music Player', w: 5, h: 4, desc: 'Album art, sessions & volume' },
-    { type: 'visualizer', name: 'Audio Visualizer', w: 6, h: 3, desc: 'Live spectrum & waveform' },
-    { type: 'metrics', name: 'CPU/GPU/RAM/Net', w: 6, h: 4, desc: '4-in-1 live stats + alerts' },
+    { type: 'visualizer', name: 'Audio Visualizer', w: 6, h: 3, desc: 'Live spectrum, wave & glow' },
+    { type: 'metrics', name: 'CPU/GPU/RAM/Net', w: 6, h: 4, desc: '4-in-1 live stats + sparklines' },
+    { type: 'notifications', name: 'Notifications Hub', w: 6, h: 6, desc: 'Messaging & app alerts' },
+    { type: 'controls', name: 'Quick Controls', w: 6, h: 4, desc: 'Wi-Fi, Bluetooth, DND & brightness' },
+    { type: 'taskbar', name: 'Running Apps Taskbar', w: 12, h: 2, desc: 'Live Windows apps — tap to open/swap' },
     { type: 'notificator', name: 'Sound Notificator', w: 4, h: 4, desc: 'Phone sound chimes & alerts' },
     { type: 'system', name: 'System Monitor', w: 3, h: 4, desc: 'CPU, RAM, GPU, Net, Battery' },
     { type: 'battery', name: 'Battery Monitor', w: 4, h: 3, desc: 'Charge %, power & time left' },
@@ -255,6 +284,20 @@
     });
   }
 
+  function updateWidgetConfig(patch: Record<string, unknown>) {
+    if (!selectedId) return;
+    mutatePage((p) => {
+      const w = p.widgets.find((item) => item.id === selectedId);
+      if (!w) return;
+      const nextCfg = { ...(w.config ?? {}) };
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined) delete nextCfg[k];
+        else nextCfg[k] = v;
+      }
+      w.config = nextCfg;
+    });
+  }
+
   // ---- Deck button editing & Windows App Discovery -------------------------
   function deckButtons(): DeckButton[] {
     return (selectedWidget?.config?.buttons ?? []) as DeckButton[];
@@ -285,6 +328,14 @@
     editingBtnIdx = deckButtons().length;
   }
 
+  function addPresetButton(presetBtn: DeckButton) {
+    buzz();
+    mutateDeckButtons((btns) => {
+      btns.push(clone(presetBtn));
+    });
+    editingBtnIdx = deckButtons().length;
+  }
+
   async function openAppDiscovery() {
     showAppPicker = true;
     appSearch = '';
@@ -306,7 +357,10 @@
     const idx = editingBtnIdx;
     mutateDeckButtons((btns) => {
       if (!btns[idx]) return;
+      const visual = iconForApp(name || target);
       btns[idx].label = name;
+      btns[idx].icon = visual.icon;
+      btns[idx].color = visual.color;
       btns[idx].action = { do: 'launch', target };
     });
     showAppPicker = false;
@@ -323,6 +377,14 @@
       'audio.mute_toggle': { do: 'audio.mute_toggle' },
       'audio.mic_mute_toggle': { do: 'audio.mic_mute_toggle' },
       'media.play_pause': { do: 'media.play_pause' },
+      'media.next': { do: 'media.next' },
+      'media.prev': { do: 'media.prev' },
+      'system.wifi_toggle': { do: 'system.wifi_toggle' } as unknown as Action,
+      'system.bluetooth_toggle': { do: 'system.bluetooth_toggle' } as unknown as Action,
+      'system.dnd_toggle': { do: 'system.dnd_toggle' } as unknown as Action,
+      'display.set_brightness': { do: 'display.set_brightness', level: 80 } as unknown as Action,
+      'display.off': { do: 'display.off' },
+      'notify.clear': { do: 'notify.clear' } as unknown as Action,
       'system.lock': { do: 'system.lock' },
       'system.sleep': { do: 'system.sleep' },
       'system.restart': { do: 'system.restart' },
@@ -340,14 +402,29 @@
   }
 
   // ---- Page management -----------------------------------------------------
-  function addPage() {
+  const existingIds = $derived((config?.pages ?? []).flatMap((pg) => [pg.id, ...pg.widgets.map((w) => w.id)]));
+  const libraryNames = $derived(Object.fromEntries(WIDGET_LIBRARY.map((item) => [item.type, item.name])));
+  const themeChoices = $derived([...presetNames, ...Object.keys(config?.themes ?? {}).filter((n) => !presetNames.includes(n))]);
+
+  function openPagePlanner() {
+    buzz();
+    showPagePlanner = true;
+  }
+
+  function handleCreatePlannedPage(newPage: PageDef) {
     if (!config) return;
     buzz();
     const next = clone(config);
-    const id = `page-${Date.now().toString(36)}`;
-    next.pages.push({ id, name: `Page ${next.pages.length + 1}`, widgets: [] });
-    commit(next, 'Added page');
+    next.pages.push(newPage);
+    if (next.profiles) {
+      const idx = next.profiles.findIndex((pr) => pr.id === (next.activeProfile ?? 'general'));
+      if (idx >= 0) next.profiles[idx].pages = clone(next.pages);
+    }
+    commit(next, `Created ${newPage.name}`);
     onpage(next.pages.length - 1);
+    selectedId = null;
+    showPagePlanner = false;
+    panel = 'none';
   }
 
   function deleteCurrentPage() {
@@ -357,6 +434,29 @@
     next.pages.splice(pageIndex, 1);
     commit(next, 'Removed page');
     onpage(Math.max(0, pageIndex - 1));
+  }
+
+  function resetPagesToDefault() {
+    if (!config) return;
+    if (!confirmResetPages) {
+      buzz();
+      confirmResetPages = true;
+      setTimeout(() => (confirmResetPages = false), 4000);
+      return;
+    }
+    buzz(25);
+    confirmResetPages = false;
+    const activeId = config.activeProfile ?? 'general';
+    const baseProfile = BUILTIN_PROFILES.find((p) => p.id === activeId) ?? BUILTIN_PROFILES[0];
+    const next = clone(config);
+    next.pages = clone(baseProfile.pages);
+    if (next.profiles) {
+      const idx = next.profiles.findIndex((pr) => pr.id === activeId);
+      if (idx >= 0) next.profiles[idx].pages = clone(next.pages);
+    }
+    commit(next, 'Pages reset to default');
+    selectedId = null;
+    onpage(0);
   }
 
   function toggleLayoutMode() {
@@ -599,7 +699,157 @@
               />
             </div>
 
-            {#if selectedWidget.type === 'deck'}
+            {#if selectedWidget.type === 'clock'}
+              <div class="sec-title" style="margin-top:2vmin">Clock Options</div>
+              <div class="form-row">
+                <span class="lbl">Format</span>
+                <select
+                  value={selectedWidget.config?.format ?? '24h'}
+                  onchange={(e) => updateWidgetConfig({ format: (e.currentTarget as HTMLSelectElement).value })}
+                >
+                  <option value="24h">24-hour</option>
+                  <option value="12h">12-hour</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <span class="lbl">Seconds</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.seconds !== false}
+                  onchange={(e) => updateWidgetConfig({ seconds: (e.currentTarget as HTMLInputElement).checked })}
+                />
+              </div>
+              <div class="form-row">
+                <span class="lbl">Date</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.date !== false}
+                  onchange={(e) => updateWidgetConfig({ date: (e.currentTarget as HTMLInputElement).checked })}
+                />
+              </div>
+              <div class="form-row">
+                <span class="lbl">Status Strip</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.statusStrip === true}
+                  onchange={(e) => updateWidgetConfig({ statusStrip: (e.currentTarget as HTMLInputElement).checked })}
+                />
+              </div>
+              <div class="form-row">
+                <span class="lbl">Show Weather</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.weather === true}
+                  onchange={(e) => updateWidgetConfig({ weather: (e.currentTarget as HTMLInputElement).checked })}
+                />
+              </div>
+              <div class="form-row">
+                <span class="lbl">Frameless</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.frameless === true}
+                  onchange={(e) => updateWidgetConfig({ frameless: (e.currentTarget as HTMLInputElement).checked })}
+                />
+              </div>
+            {:else if selectedWidget.type === 'metrics'}
+              <div class="sec-title" style="margin-top:2vmin">Metrics Options</div>
+              <div class="form-row">
+                <span class="lbl">Layout</span>
+                <select
+                  value={selectedWidget.config?.layout ?? 'auto'}
+                  onchange={(e) => updateWidgetConfig({ layout: (e.currentTarget as HTMLSelectElement).value })}
+                >
+                  <option value="auto">Auto</option>
+                  <option value="row">Row (4 cards)</option>
+                  <option value="quad">Quad (2×2)</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <span class="lbl">Alerts</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.alerts !== false}
+                  onchange={(e) => updateWidgetConfig({ alerts: (e.currentTarget as HTMLInputElement).checked })}
+                />
+              </div>
+            {:else if selectedWidget.type === 'media'}
+              <div class="sec-title" style="margin-top:2vmin">Media Player Options</div>
+              <div class="form-row">
+                <span class="lbl">Style Variant</span>
+                <select
+                  value={selectedWidget.config?.variant ?? 'default'}
+                  onchange={(e) => updateWidgetConfig({ variant: (e.currentTarget as HTMLSelectElement).value })}
+                >
+                  <option value="default">Default</option>
+                  <option value="phonebox">PhoneBox</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <span class="lbl">Show Visualizer</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.showVisualizer !== false && selectedWidget.config?.visualizer !== false}
+                  onchange={(e) => updateWidgetConfig({ showVisualizer: (e.currentTarget as HTMLInputElement).checked, visualizer: undefined })}
+                />
+              </div>
+              <div class="form-row">
+                <span class="lbl">Visualizer Style</span>
+                <select
+                  value={selectedWidget.config?.visualizerMode ?? 'bars'}
+                  onchange={(e) => updateWidgetConfig({ visualizerMode: (e.currentTarget as HTMLSelectElement).value })}
+                >
+                  <option value="bars">Bars</option>
+                  <option value="wave">Wave</option>
+                  <option value="glow">Glow</option>
+                  <option value="both">Bars + Wave</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <span class="lbl">Album Art Glow</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.artBackground !== false}
+                  onchange={(e) => updateWidgetConfig({ artBackground: (e.currentTarget as HTMLInputElement).checked })}
+                />
+              </div>
+            {:else if selectedWidget.type === 'visualizer'}
+              <div class="sec-title" style="margin-top:2vmin">Visualizer Options</div>
+              <div class="form-row">
+                <span class="lbl">Mode</span>
+                <select
+                  value={selectedWidget.config?.mode ?? 'both'}
+                  onchange={(e) => updateWidgetConfig({ mode: (e.currentTarget as HTMLSelectElement).value })}
+                >
+                  <option value="both">Bars + Wave</option>
+                  <option value="bars">Bars</option>
+                  <option value="wave">Wave</option>
+                  <option value="glow">Reactive Glow</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <span class="lbl">Sensitivity</span>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="3"
+                  step="0.1"
+                  value={selectedWidget.config?.sensitivity ?? 1.2}
+                  oninput={(e) => updateWidgetConfig({ sensitivity: Number((e.currentTarget as HTMLInputElement).value) })}
+                />
+              </div>
+            {:else if selectedWidget.type === 'weather'}
+              <div class="sec-title" style="margin-top:2vmin">Weather Options</div>
+              <div class="form-row">
+                <span class="lbl">Temperature Unit</span>
+                <select
+                  value={selectedWidget.config?.unit ?? 'c'}
+                  onchange={(e) => updateWidgetConfig({ unit: (e.currentTarget as HTMLSelectElement).value })}
+                >
+                  <option value="c">Celsius (°C)</option>
+                  <option value="f">Fahrenheit (°F)</option>
+                </select>
+              </div>
+            {:else if selectedWidget.type === 'deck'}
               <div class="sec-title" style="margin-top:2vmin">Deck Buttons</div>
               <div class="form-row">
                 <span class="lbl">Columns</span>
@@ -636,7 +886,26 @@
                     </button>
                   </div>
                 {/each}
-                <button class="add-btn" onclick={addDeckButton}><Plus size="2.6vmin" /> Add Button</button>
+                <button class="add-btn" onclick={addDeckButton}><Plus size="2.6vmin" /> Blank Button</button>
+              </div>
+
+              <div class="sec-title" style="margin-top:1.4vmin">Quick-Add Prebuilt Buttons</div>
+              <div class="cat-tabs">
+                {#each BUTTON_PRESET_CATEGORIES as cat (cat.id)}
+                  <button class="cat-tab" class:active={presetCat === cat.id} onclick={() => (presetCat = cat.id)}>
+                    {cat.label}
+                  </button>
+                {/each}
+              </div>
+              <div class="preset-btns">
+                {#each visiblePresets as p (p.id)}
+                  <button class="preset-tile" onclick={() => addPresetButton(p.button)}>
+                    <span class="pt-ico" style="background:{resolveColor(p.button.color) ?? '#38bdf8'}">
+                      <Glyph name={p.button.icon} size="2.4vmin" />
+                    </span>
+                    <span>{p.button.label}</span>
+                  </button>
+                {/each}
               </div>
 
               {#if editingBtnIdx !== null && deckButtons()[editingBtnIdx]}
@@ -669,6 +938,14 @@
                       <option value="audio.mute_toggle">Mute Speaker</option>
                       <option value="audio.mic_mute_toggle">Mute Microphone</option>
                       <option value="media.play_pause">Media Play / Pause</option>
+                      <option value="media.next">Media Next Track</option>
+                      <option value="media.prev">Media Previous Track</option>
+                      <option value="system.wifi_toggle">Toggle Wi-Fi</option>
+                      <option value="system.bluetooth_toggle">Toggle Bluetooth</option>
+                      <option value="system.dnd_toggle">Toggle Do Not Disturb</option>
+                      <option value="display.set_brightness">Set Display Brightness</option>
+                      <option value="display.off">Turn Display Off</option>
+                      <option value="notify.clear">Clear Notifications</option>
                       <option value="system.screenshot">Screenshot</option>
                       <option value="system.desktop_prev">Previous Desktop</option>
                       <option value="system.desktop_next">Next Desktop</option>
@@ -706,6 +983,23 @@
                           mutateDeckButtons((btns) => {
                             const act = btns[bIdx]?.action;
                             if (act && act.do === 'keys') act.combo = (e.currentTarget as HTMLInputElement).value;
+                          })}
+                      />
+                    </div>
+                  {:else if (b.action.do as string) === 'display.set_brightness'}
+                    <div class="form-row">
+                      <span class="lbl">Brightness (%)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={(b.action as unknown as { level?: number }).level ?? 80}
+                        onchange={(e) =>
+                          mutateDeckButtons((btns) => {
+                            const act = btns[bIdx]?.action as unknown as { do: string; level: number };
+                            if (act && act.do === 'display.set_brightness') {
+                              act.level = clamp(Number((e.currentTarget as HTMLInputElement).value) || 0, 0, 100);
+                            }
                           })}
                       />
                     </div>
@@ -752,17 +1046,27 @@
                     {/each}
                   </div>
 
-                  <div class="swatch-row">
-                    {#each ICONS as ic}
+                  <div class="sec-title" style="margin-top:1.4vmin">Icon</div>
+                  <input class="icon-search" type="text" placeholder="Search icons (chrome, claude, antigravity, play...)" bind:value={iconSearch} />
+                  {#if !iconSearch.trim()}
+                    <div class="cat-tabs">
+                      {#each ['brands', 'media', 'audio', 'apps', 'system', 'dev', 'arrows'] as g (g)}
+                        <button class="cat-tab" class:active={iconCat === g} onclick={() => (iconCat = g)}>{g}</button>
+                      {/each}
+                    </div>
+                  {/if}
+                  <div class="icon-grid">
+                    {#each visibleIcons as ic (ic)}
                       <button
-                        class="swatch"
+                        class="icon-cell"
                         class:active={b.icon === ic}
+                        title={brands[ic]?.title ?? ic}
                         onclick={() =>
                           mutateDeckButtons((btns) => {
                             if (btns[bIdx]) btns[bIdx].icon = ic;
                           })}
                       >
-                        {ic}
+                        <Glyph name={ic} size="3vmin" />
                       </button>
                     {/each}
                   </div>
@@ -802,7 +1106,10 @@
               {/each}
             </div>
             <div class="row-btns">
-              <button class="add-btn" onclick={addPage}><Plus size="2.6vmin" /> New Page</button>
+              <button class="add-btn" onclick={openPagePlanner}><Plus size="2.6vmin" /> New Page</button>
+              <button class="pill-btn" class:warn-btn={confirmResetPages} onclick={resetPagesToDefault}>
+                <RotateCcw size="2.4vmin" /> {confirmResetPages ? 'Tap again to reset pages' : 'Reset Pages'}
+              </button>
               {#if config.pages.length > 1}
                 <button class="danger-btn" onclick={deleteCurrentPage}><Trash2 size="2.6vmin" /> Delete Page</button>
               {/if}
@@ -951,6 +1258,15 @@
         </div>
       </div>
     {/if}
+    <!-- Page Creation Planner Modal -->
+    <PagePlannerModal
+      open={showPagePlanner}
+      {existingIds}
+      themeOptions={themeChoices}
+      widgetNames={libraryNames}
+      oncreate={handleCreatePlannedPage}
+      onclose={() => (showPagePlanner = false)}
+    />
   </div>
 {/if}
 
@@ -1256,6 +1572,94 @@
     background: #00e5ff;
     color: #000;
     font-weight: 700;
+  }
+  .cat-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6vmin;
+    margin-bottom: 1vmin;
+  }
+  .cat-tab {
+    padding: 0.45vmin 1.1vmin;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 1.85vmin;
+    font-weight: 650;
+    text-transform: capitalize;
+  }
+  .cat-tab.active {
+    background: #00e5ff;
+    color: #000;
+  }
+  .preset-btns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.8vmin;
+    margin-bottom: 1.4vmin;
+    max-height: 28vh;
+    overflow-y: auto;
+  }
+  .preset-tile {
+    display: flex;
+    align-items: center;
+    gap: 1vmin;
+    padding: 0.85vmin 1.1vmin;
+    border-radius: 1.4vmin;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 2vmin;
+    font-weight: 650;
+    text-align: left;
+  }
+  .preset-tile:active {
+    transform: scale(0.96);
+    border-color: #00e5ff;
+  }
+  .pt-ico {
+    width: 4.2vmin;
+    height: 4.2vmin;
+    flex: none;
+    border-radius: 1.1vmin;
+    display: grid;
+    place-items: center;
+    color: #fff;
+  }
+  .icon-search {
+    width: 100%;
+    padding: 0.9vmin 1.2vmin;
+    border-radius: 1.2vmin;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #fff;
+    font-size: 2.1vmin;
+    margin-bottom: 1vmin;
+  }
+  .icon-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.7vmin;
+    max-height: 24vh;
+    overflow-y: auto;
+  }
+  .icon-cell {
+    aspect-ratio: 1;
+    border-radius: 1.2vmin;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #fff;
+    display: grid;
+    place-items: center;
+  }
+  .icon-cell.active {
+    background: #00e5ff;
+    color: #000;
+    border-color: #00e5ff;
+  }
+  .warn-btn {
+    background: #f59e0b !important;
+    color: #000 !important;
   }
   .add-btn,
   .discover-btn,

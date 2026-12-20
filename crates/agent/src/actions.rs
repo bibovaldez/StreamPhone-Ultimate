@@ -12,6 +12,8 @@ pub fn run(action: &Action) -> Result<()> {
         Action::Launch { target, args } => platform::launch(target, args.as_deref()),
         Action::AppClose { target } => platform::app_close(target),
         Action::AppSwitch { target } => platform::app_switch(target),
+        Action::WindowFocus { hwnd } => platform::window_focus(*hwnd),
+        Action::WindowClose { hwnd } => platform::window_close(*hwnd),
         Action::Keys { combo } => platform::send_keys(combo),
         Action::Macro { steps, delay_ms } => {
             let delay = Duration::from_millis(delay_ms.unwrap_or(150).min(5000));
@@ -45,7 +47,31 @@ pub fn run(action: &Action) -> Result<()> {
         Action::DesktopNext => platform::desktop_next(),
         Action::DesktopPrev => platform::desktop_prev(),
         Action::DisplayOff => platform::display_off(),
-        // Timer, to-do and process actions are handled by `tools`.
+        Action::SetBrightness { level } => platform::set_brightness(clamp_brightness(*level)),
+        Action::WifiToggle => platform::toggle_wifi(),
+        Action::WifiSet { enabled } => platform::set_wifi(*enabled),
+        Action::BluetoothToggle => platform::toggle_bluetooth(),
+        Action::BluetoothSet { enabled } => platform::set_bluetooth(*enabled),
+        Action::DndToggle => platform::toggle_dnd(),
+        Action::DndSet { enabled } => platform::set_dnd(*enabled),
+        // Timer, to-do, notifications and process actions are handled by `tools`/`notifications`.
         other => anyhow::bail!("not a system action: {other:?}"),
+    }
+}
+
+pub fn clamp_brightness(level: u8) -> u8 {
+    level.min(100)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn brightness_clamps_to_0_100() {
+        assert_eq!(clamp_brightness(0), 0);
+        assert_eq!(clamp_brightness(65), 65);
+        assert_eq!(clamp_brightness(100), 100);
+        assert_eq!(clamp_brightness(255), 100);
     }
 }

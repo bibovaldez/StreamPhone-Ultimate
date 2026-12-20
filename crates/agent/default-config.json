@@ -99,6 +99,48 @@
       ]
     },
     {
+      "id": "overview",
+      "name": "Overview",
+      "widgets": [
+        {
+          "id": "overview-clock",
+          "type": "clock",
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4,
+          "config": { "statusStrip": true, "weather": true, "seconds": true, "frameless": true }
+        },
+        {
+          "id": "overview-media",
+          "type": "media",
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 4,
+          "config": { "variant": "phonebox", "showVisualizer": true, "visualizerMode": "bars", "artBackground": true }
+        },
+        {
+          "id": "overview-metrics",
+          "type": "metrics",
+          "x": 0,
+          "y": 4,
+          "w": 12,
+          "h": 2,
+          "config": { "layout": "row", "sparklines": true, "alerts": true }
+        }
+      ]
+    },
+    {
+      "id": "notifications",
+      "name": "Notifications",
+      "widgets": [
+        { "id": "notif-feed", "type": "notifications", "x": 0, "y": 0, "w": 7, "h": 6 },
+        { "id": "notif-controls", "type": "controls", "x": 7, "y": 0, "w": 5, "h": 3 },
+        { "id": "notif-clock", "type": "clock", "x": 7, "y": 3, "w": 5, "h": 3 }
+      ]
+    },
+    {
       "id": "controls",
       "name": "Windows Controls",
       "widgets": [

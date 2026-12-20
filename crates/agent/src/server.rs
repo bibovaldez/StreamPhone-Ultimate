@@ -208,7 +208,12 @@ async fn client(socket: WebSocket, app: Arc<App>, remote: Option<std::net::IpAdd
 
 async fn execute(app: &Arc<App>, action: Action) -> Result<(), String> {
     tracing::info!("action: {action:?}");
-    let outcome = match app.tools.handle(app, &action).or_else(|| app.ai.handle(app, &action)) {
+    let outcome = match app
+        .tools
+        .handle(app, &action)
+        .or_else(|| app.ai.handle(app, &action))
+        .or_else(|| app.notifications.handle(app, &action))
+    {
         Some(outcome) => outcome,
         None => match spawn_blocking(move || actions::run(&action)).await {
             Ok(Ok(())) => Ok(()),
@@ -219,8 +224,8 @@ async fn execute(app: &Arc<App>, action: Action) -> Result<(), String> {
     if let Err(err) = &outcome {
         tracing::warn!("action failed: {err}");
     }
-    // Let the media/volume provider refresh immediately.
-    app.kick.notify_one();
+    // Let media/volume/controls providers refresh immediately.
+    app.kick.notify_waiters();
     outcome
 }
 

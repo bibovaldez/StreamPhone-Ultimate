@@ -16,6 +16,7 @@ mod http;
 mod hub;
 pub mod lang;
 mod models;
+mod notifications;
 mod pairing;
 mod platform;
 mod protocol;
@@ -23,6 +24,7 @@ mod providers;
 mod server;
 mod tls;
 mod tools;
+mod weather;
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
@@ -48,6 +50,10 @@ pub struct App {
     pub tools: tools::Tools,
     /// Claude Code sessions reported through hooks.
     pub ai: ai::Ai,
+    /// Desktop & pushed notifications store.
+    pub notifications: notifications::Notifications,
+    /// Latest measured internet TCP latency (ms) shared with `system.stats`.
+    pub latest_ping_ms: Mutex<Option<f32>>,
     /// Who is online on the watched Discord servers.
     pub discord: discord::Discord,
     /// Phones paired for Wi-Fi.
@@ -212,6 +218,8 @@ pub async fn serve(options: Options, ready: Option<tokio::sync::oneshot::Sender<
         art: Mutex::new(None),
         kick: Notify::new(),
         ai: ai::Ai::default(),
+        notifications: notifications::Notifications::default(),
+        latest_ping_ms: Mutex::new(None),
         discord: discord::Discord::default(),
         updates: update::Updates::default(),
         pairing: pairing::Pairing::new(config_dir),
@@ -235,6 +243,8 @@ pub async fn serve(options: Options, ready: Option<tokio::sync::oneshot::Sender<
     ai::spawn(app.clone());
     models::spawn(app.clone());
     discord::spawn(app.clone());
+    notifications::spawn(app.clone());
+    weather::spawn(app.clone());
     update::spawn(app.clone());
     tokio::spawn(config::watch(app.clone()));
     tokio::spawn(adb::run(app.clone()));

@@ -13,7 +13,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
 use crate::platform;
-use crate::protocol::{DiskStats, LatencyStats, SystemStats};
+use crate::protocol::{DiskStats, LatencyStats, SystemStats, TelemetryHistory};
 use crate::App;
 
 pub const SYSTEM_STATS: &str = "system.stats";
@@ -21,15 +21,76 @@ pub const SYSTEM_LATENCY: &str = "system.latency";
 pub const SYSTEM_WIFI: &str = "system.wifi";
 pub const SYSTEM_FANS: &str = "system.fans";
 pub const SYSTEM_NOTIFY: &str = "system.notify";
+pub const SYSTEM_CONTROLS: &str = "system.controls";
+pub const SYSTEM_WINDOWS: &str = "system.windows";
 pub const MEDIA_NOW: &str = "media.now";
 pub const AUDIO_VOLUME: &str = "audio.volume";
+
+/// Fixed-capacity rolling ring buffer for sparkline telemetry history.
+#[derive(Debug, Clone)]
+pub struct StatsHistory {
+    cpu: VecDeque<f32>,
+    gpu: VecDeque<f32>,
+    ram: VecDeque<f32>,
+    net_rx: VecDeque<f32>,
+    net_tx: VecDeque<f32>,
+}
+
+impl StatsHistory {
+    pub const CAPACITY: usize = 60;
+
+    pub fn new() -> Self {
+        Self {
+            cpu: VecDeque::with_capacity(Self::CAPACITY),
+            gpu: VecDeque::with_capacity(Self::CAPACITY),
+            ram: VecDeque::with_capacity(Self::CAPACITY),
+            net_rx: VecDeque::with_capacity(Self::CAPACITY),
+            net_tx: VecDeque::with_capacity(Self::CAPACITY),
+        }
+    }
+
+    fn push_ring(buf: &mut VecDeque<f32>, val: f32) {
+        if buf.len() >= Self::CAPACITY {
+            buf.pop_front();
+        }
+        buf.push_back(if val.is_finite() { val } else { 0.0 });
+    }
+
+    pub fn push(&mut self, cpu: f32, gpu: f32, ram: f32, net_rx: f32, net_tx: f32) {
+        Self::push_ring(&mut self.cpu, cpu);
+        Self::push_ring(&mut self.gpu, gpu);
+        Self::push_ring(&mut self.ram, ram);
+        Self::push_ring(&mut self.net_rx, net_rx);
+        Self::push_ring(&mut self.net_tx, net_tx);
+    }
+
+    pub fn clear(&mut self) {
+        self.cpu.clear();
+        self.gpu.clear();
+        self.ram.clear();
+        self.net_rx.clear();
+        self.net_tx.clear();
+    }
+
+    pub fn snapshot(&self) -> TelemetryHistory {
+        TelemetryHistory {
+            cpu: self.cpu.iter().copied().collect(),
+            gpu: self.gpu.iter().copied().collect(),
+            ram: self.ram.iter().copied().collect(),
+            net_rx: self.net_rx.iter().copied().collect(),
+            net_tx: self.net_tx.iter().copied().collect(),
+        }
+    }
+}
 
 pub fn spawn(app: Arc<App>) {
     tokio::spawn(system_loop(app.clone()));
     tokio::spawn(media_loop(app.clone()));
     tokio::spawn(latency_loop(app.clone()));
     tokio::spawn(wifi_loop(app.clone()));
-    tokio::spawn(fans_loop(app));
+    tokio::spawn(fans_loop(app.clone()));
+    tokio::spawn(controls_loop(app.clone()));
+    tokio::spawn(windows_loop(app));
 }
 
 async fn system_loop(app: Arc<App>) {
@@ -42,6 +103,8 @@ async fn system_loop(app: Arc<App>) {
     let mut slow_tick: u32 = 0;
     let mut cached_gpu = None;
     let mut cached_battery = None;
+    let mut history = StatsHistory::new();
+    let hostname = System::host_name();
 
     loop {
         let interval_ms = app
@@ -61,6 +124,7 @@ async fn system_loop(app: Arc<App>) {
                 sys = System::new();
                 cached_gpu = None;
                 cached_battery = None;
+                history.clear();
             }
             continue;
         }
@@ -107,7 +171,12 @@ async fn system_loop(app: Arc<App>) {
             .iter()
             .find(|c| {
                 let l = c.label().to_ascii_lowercase();
-                l.contains("cpu") || l.contains("package") || l.contains("core") || l.contains("tctl")
+                l.contains("cpu")
+                    || l.contains("package")
+                    || l.contains("core")
+                    || l.contains("tctl")
+                    || l.contains("tdie")
+                    || l.contains("ccd")
             })
             .and_then(|c| c.temperature())
             .filter(|t| *t > 0.0 && *t < 150.0)
@@ -129,22 +198,39 @@ async fn system_loop(app: Arc<App>) {
             })
             .collect();
 
+        let cpu_pct = (sys.global_cpu_usage() * 10.0).round() / 10.0;
+        let mem_used = sys.used_memory();
+        let mem_total = sys.total_memory();
+        let ram_pct = if mem_total > 0 {
+            (((mem_used as f64 / mem_total as f64) * 1000.0).round() / 10.0) as f32
+        } else {
+            0.0
+        };
+        let gpu_pct = cached_gpu.as_ref().and_then(|g| g.usage_pct).unwrap_or(0.0);
+        let net_rx = (rx as f64 / elapsed) as u64;
+        let net_tx = (tx as f64 / elapsed) as u64;
+        history.push(cpu_pct, gpu_pct, ram_pct, net_rx as f32, net_tx as f32);
+        let net_latency_ms = *app.latest_ping_ms.lock().unwrap();
+
         app.hub.publish(
             SYSTEM_STATS,
             &SystemStats {
-                cpu: (sys.global_cpu_usage() * 10.0).round() / 10.0,
+                hostname: hostname.clone(),
+                cpu: cpu_pct,
                 cpu_temp_c,
-                mem_used: sys.used_memory(),
-                mem_total: sys.total_memory(),
+                mem_used,
+                mem_total,
                 mem_available: sys.available_memory(),
-                net_rx: (rx as f64 / elapsed) as u64,
-                net_tx: (tx as f64 / elapsed) as u64,
+                net_rx,
+                net_tx,
                 net_connected: active_net.is_some(),
                 net_name: active_net.map(|(n, _)| n),
+                net_latency_ms,
                 gpu: cached_gpu.clone(),
                 disks: disk_list,
                 battery: cached_battery.clone(),
                 uptime_secs: System::uptime(),
+                history: history.snapshot(),
             },
         );
     }
@@ -223,8 +309,11 @@ async fn latency_loop(app: Arc<App>) {
     let mut window: VecDeque<Option<f32>> = VecDeque::with_capacity(20);
     loop {
         sleep(Duration::from_secs(2)).await;
-        if !app.hub.has_subscribers(SYSTEM_LATENCY) {
+        let sub_latency = app.hub.has_subscribers(SYSTEM_LATENCY);
+        let sub_stats = app.hub.has_subscribers(SYSTEM_STATS);
+        if !sub_latency && !sub_stats {
             window.clear();
+            *app.latest_ping_ms.lock().unwrap() = None;
             continue;
         }
         let target = app
@@ -248,6 +337,11 @@ async fn latency_loop(app: Arc<App>) {
         .await
         .ok()
         .flatten();
+
+        *app.latest_ping_ms.lock().unwrap() = sample;
+        if !sub_latency {
+            continue;
+        }
 
         if window.len() >= 20 {
             window.pop_front();
@@ -317,5 +411,66 @@ async fn fans_loop(app: Arc<App>) {
         if let Ok(fans) = spawn_blocking(platform::fan_stats).await {
             app.hub.publish(SYSTEM_FANS, &fans);
         }
+    }
+}
+
+/// Live system quick-control states (Wi-Fi, Bluetooth, DND, Brightness, Audio), polled while subscribed.
+async fn controls_loop(app: Arc<App>) {
+    loop {
+        tokio::select! {
+            _ = sleep(Duration::from_secs(2)) => {}
+            _ = app.kick.notified() => sleep(Duration::from_millis(100)).await,
+        }
+        if !app.hub.has_subscribers(SYSTEM_CONTROLS) {
+            continue;
+        }
+        if let Ok(state) = spawn_blocking(platform::controls_state).await {
+            app.hub.publish(SYSTEM_CONTROLS, &state);
+        }
+    }
+}
+
+/// Real Windows taskbar running windows list, polled only while a Taskbar widget is visible.
+async fn windows_loop(app: Arc<App>) {
+    loop {
+        tokio::select! {
+            _ = sleep(Duration::from_millis(1200)) => {}
+            _ = app.kick.notified() => sleep(Duration::from_millis(140)).await,
+        }
+        if !app.hub.has_subscribers(SYSTEM_WINDOWS) {
+            continue;
+        }
+        if let Ok(list) = spawn_blocking(platform::running_windows).await {
+            app.hub.publish(SYSTEM_WINDOWS, &list);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stats_history_caps_at_60_and_preserves_fifo_order() {
+        let mut h = StatsHistory::new();
+        for i in 0..75 {
+            let v = i as f32;
+            h.push(v, v * 0.5, v + 1.0, v * 100.0, v * 50.0);
+        }
+        let snap = h.snapshot();
+        assert_eq!(snap.cpu.len(), StatsHistory::CAPACITY);
+        assert_eq!(snap.gpu.len(), StatsHistory::CAPACITY);
+        assert_eq!(snap.ram.len(), StatsHistory::CAPACITY);
+        assert_eq!(snap.net_rx.len(), StatsHistory::CAPACITY);
+        assert_eq!(snap.net_tx.len(), StatsHistory::CAPACITY);
+        assert_eq!(snap.cpu.first().copied(), Some(15.0));
+        assert_eq!(snap.cpu.last().copied(), Some(74.0));
+        assert_eq!(snap.net_tx.first().copied(), Some(750.0));
+        assert_eq!(snap.net_tx.last().copied(), Some(3700.0));
+
+        h.clear();
+        let empty = h.snapshot();
+        assert!(empty.cpu.is_empty());
+        assert!(empty.net_rx.is_empty());
     }
 }

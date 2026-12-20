@@ -58,9 +58,19 @@ pub fn expand_env(input: &str) -> String {
     out
 }
 
+/// Converts Windows FILETIME 100ns ticks since 1601-01-01 into Unix epoch milliseconds.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn filetime_ticks_to_unix_ms(ticks: i64) -> u64 {
+    const UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
+    if ticks <= UNIX_EPOCH_TICKS {
+        return 0;
+    }
+    ((ticks - UNIX_EPOCH_TICKS) / 10_000) as u64
+}
+
 #[cfg(test)]
 mod tests {
-    use super::expand_env;
+    use super::{expand_env, filetime_ticks_to_unix_ms};
 
     #[test]
     fn expands_known_variables_only() {
@@ -69,5 +79,13 @@ mod tests {
         assert_eq!(expand_env("%SP_NOT_SET_123%\\x"), "%SP_NOT_SET_123%\\x");
         assert_eq!(expand_env("100% done"), "100% done");
         assert_eq!(expand_env("plain"), "plain");
+    }
+
+    #[test]
+    fn filetime_conversion_handles_epoch_and_modern_timestamps() {
+        assert_eq!(filetime_ticks_to_unix_ms(0), 0);
+        assert_eq!(filetime_ticks_to_unix_ms(116_444_736_000_000_000), 0);
+        // 1 second after Unix epoch
+        assert_eq!(filetime_ticks_to_unix_ms(116_444_736_010_000_000), 1_000);
     }
 }

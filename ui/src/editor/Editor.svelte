@@ -1,5 +1,7 @@
 <script lang="ts">
   import { brands, iconGroups, icons } from '../lib/icons';
+  import { BUTTON_PRESETS, BUTTON_PRESET_CATEGORIES } from '../lib/buttonPresets';
+  import { BUILTIN_PROFILES } from '../lib/profiles';
   import Glyph from '../lib/Glyph.svelte';
   import Ornament from '../lib/Ornament.svelte';
   import { frames, gaps, packNames, packs, shapes, skins, splitSwatch, strokes, swatchAt } from '../lib/deckstyle';
@@ -29,8 +31,8 @@
   import type { Action, Config, DeckButton, KeyLook, NightMode, PageDef, WidgetDef } from '../lib/types';
   import Layout, { type Rect } from './Layout.svelte';
   import { LANGUAGES, language } from '../lib/i18n.svelte';
+  import PagePlannerModal from '../lib/PagePlannerModal.svelte';
   import { t } from './strings';
-  import { keyGrids, templates, type Template } from './templates';
 
   type Asset = { name: string; kind: 'image' | 'font'; size: number };
 
@@ -413,9 +415,13 @@
 
   const widgetNames: Record<string, string> = {
     clock: t('Hodiny'),
+    weather: t('Počasí'),
     media: t('Přehrávač'),
     visualizer: 'Audio Visualizer',
     metrics: 'CPU / GPU / RAM / Net',
+    notifications: t('Oznámení'),
+    controls: t('Rychlé ovládání'),
+    taskbar: 'Running Apps Taskbar',
     notificator: 'Sound Notificator',
     system: t('Počítač'),
     battery: 'Battery Monitor',
@@ -436,9 +442,13 @@
   };
   const widgetIcons: Record<string, string> = {
     clock: 'clock',
+    weather: 'cloud-sun',
     media: 'circle-play',
     visualizer: 'music',
     metrics: 'gauge',
+    notifications: 'bell-ring',
+    controls: 'sliders-horizontal',
+    taskbar: 'app-window',
     notificator: 'bell',
     system: 'cpu',
     battery: 'battery',
@@ -459,9 +469,13 @@
   };
   const widgetSizes: Record<string, [number, number]> = {
     clock: [4, 3],
+    weather: [4, 3],
     media: [5, 4],
     visualizer: [6, 3],
     metrics: [6, 4],
+    notifications: [6, 6],
+    controls: [6, 4],
+    taskbar: [12, 2],
     notificator: [4, 4],
     system: [3, 4],
     battery: [4, 3],
@@ -749,31 +763,12 @@
     selectedId = null;
   }
 
-  // The gallery of ready-made pages, open while a page is being added.
+  // The page-creation planner modal, open while a page is being added.
   let choosing = $state(false);
-  const gallery = templates();
-  const grids_ = keyGrids();
 
-  const miniKeys = (w: Template['widgets'][number]) => (w.config?.buttons ?? []) as DeckButton[];
-  /** The colour a key shows in the small picture: its own, or its pack's. */
-  function miniColor(w: Template['widgets'][number], b: DeckButton, n: number) {
-    const pack = packs[w.config?.pack as string];
-    if (!b.color && pack) return splitSwatch(swatchAt(pack, n, (w.config?.cols as number) ?? 3)).background;
-    return palette[b.color ?? ''] ?? b.color ?? '#636366';
-  }
-
-  /** Adds an empty page, or a copy of a ready-made one. */
-  function addPage(template?: Template) {
+  function createPlannedPage(newPage: PageDef) {
     const c = cfg!;
-    const id = freeId(template?.id ?? 'page');
-    // Names of pages may repeat; ids may not, the agent finds buttons by them.
-    const short = (template?.name ?? t('Nová stránka')).split(' · ').pop()!;
-    c.pages.push({ id, name: short, widgets: [] });
-    const added = c.pages[c.pages.length - 1];
-    for (const w of template?.widgets ?? []) {
-      // The page was pushed first so that its own id is already taken.
-      added.widgets.push({ ...structuredClone(w), id: freeId(`${id}-${w.type}`) });
-    }
+    c.pages.push(newPage);
     pageIndex = c.pages.length - 1;
     selectedId = null;
     choosing = false;
@@ -952,14 +947,20 @@
     else c[field] = value;
   }
 
-  const actionKinds: [Action['do'], string][] = [
+  const actionKinds: [string, string][] = [
     ['launch', t('Spustit program / web')],
     ['keys', t('Klávesová zkratka')],
     ['media.play_pause', t('Přehrát / pauza')],
     ['media.next', t('Další skladba')],
     ['media.prev', t('Předchozí skladba')],
     ['audio.mute_toggle', t('Ztlumit zvuk')],
+    ['audio.mic_mute_toggle', t('Mikrofon')],
     ['audio.set_volume', t('Nastavit hlasitost')],
+    ['system.wifi_toggle', t('Přepnout Wi-Fi')],
+    ['system.bluetooth_toggle', t('Přepnout Bluetooth')],
+    ['system.dnd_toggle', t('Přepnout Nerušit')],
+    ['display.set_brightness', t('Nastavit jas')],
+    ['notify.clear', t('Vymazat oznámení')],
     ['system.lock', t('Zamknout počítač')],
     ['display.off', t('Vypnout displej')],
     ['timer.toggle', t('Časovač: start / pauza')],
@@ -980,12 +981,33 @@
     else k[field] = value as DeckButton[K];
   }
 
-  function setActionKind(kind: Action['do']) {
+  function setActionKind(kind: string) {
     const k = key!;
     if (kind === 'launch') k.action = { do: 'launch', target: '' };
     else if (kind === 'keys') k.action = { do: 'keys', combo: '' };
     else if (kind === 'audio.set_volume') k.action = { do: 'audio.set_volume', level: 0.5 };
-    else k.action = { do: kind } as Action;
+    else if (kind === 'display.set_brightness') k.action = { do: 'display.set_brightness', level: 80 } as unknown as Action;
+    else k.action = { do: kind } as unknown as Action;
+  }
+
+  function resetPages() {
+    if (!cfg || !confirm('Reset all pages back to the default layout? Your theme and connection settings will be kept.')) return;
+    const activeId = cfg.activeProfile ?? 'general';
+    const base = BUILTIN_PROFILES.find((p) => p.id === activeId) ?? BUILTIN_PROFILES[0];
+    cfg.pages = structuredClone(base.pages);
+    pageIndex = 0;
+    selectedId = null;
+  }
+
+  let presetCategory = $state<'all' | 'media' | 'apps' | 'controls'>('all');
+  const shownPresets = $derived(
+    presetCategory === 'all' ? BUTTON_PRESETS : BUTTON_PRESETS.filter((p) => p.category === presetCategory),
+  );
+
+  function addPresetKey(presetBtn: DeckButton) {
+    const list = deckConfig().buttons as DeckButton[];
+    list.push(structuredClone(presetBtn));
+    picked = list.length - 1;
   }
 
   function addKey() {
@@ -1108,40 +1130,6 @@
       <div class="pane">
         {#if tab === 'layout' && page}
           <h2>{t('Rozložení')}</h2>
-          {#if choosing}
-            <fieldset class="gallery">
-              <h3>{t('Přidat stránku')}</h3>
-              <p class="hint first">{@html t('Hotová stránka je jen začátek: po přidání na ní můžeš změnit cokoli. Zkratky odpovídají výchozímu nastavení programů.')}</p>
-              <div class="cards">
-                <button class="card" onclick={() => addPage()}>
-                  <span class="mini empty"></span>
-                  <strong>{t('Prázdná stránka')}</strong>
-                  <small>{t('Poskládej si ji od začátku.')}</small>
-                </button>
-                {#each [...gallery, ...grids_] as item (item.id)}
-                  <button class="card" onclick={() => addPage(item)}>
-                    <span class="mini">
-                      {#each item.widgets as w, i (i)}
-                        <i class={w.type} style="left:{(w.x / 12) * 100}%;top:{(w.y / 6) * 100}%;width:{(w.w / 12) * 100}%;height:{(w.h / 6) * 100}%">
-                          {#if w.type === 'deck'}
-                            <span class="grid" style="grid-template-columns:repeat({w.config?.cols ?? 3},1fr)">
-                              {#each miniKeys(w) as b, n (n)}
-                                <b style="background:{miniColor(w, b, n)}"></b>
-                              {/each}
-                            </span>
-                          {:else}
-                            <span class="what">{widgetNames[w.type] ?? w.type}</span>
-                          {/if}
-                        </i>
-                      {/each}
-                    </span>
-                    <strong>{item.name}</strong>
-                    <small>{item.about}</small>
-                  </button>
-                {/each}
-              </div>
-            </fieldset>
-          {/if}
           <label class="row">
             <span>{t('Název stránky')}</span>
             <input class="wide" type="text" value={page.name} oninput={(e) => (page.name = str(e))} />
@@ -1205,10 +1193,77 @@
                   </select>
                 </label>
                 {@render slider(t('Tloušťka'), widget.config?.weight ?? 500, 100, 900, 100, (v) => setOption('weight', v, 500))}
+                <label class="row">
+                  <span>{t('Stavový řádek')}</span>
+                  <input type="checkbox" checked={widget.config?.statusStrip === true} onchange={(e) => setOption('statusStrip', on(e), false)} />
+                </label>
+                <label class="row">
+                  <span>{t('Počasí v hodinách')}</span>
+                  <input type="checkbox" checked={widget.config?.weather === true} onchange={(e) => setOption('weather', on(e), false)} />
+                </label>
+                <label class="row">
+                  <span>{t('Bez rámečku')}</span>
+                  <input type="checkbox" checked={widget.config?.frameless === true} onchange={(e) => setOption('frameless', on(e), false)} />
+                </label>
               {:else if widget.type === 'media'}
+                <label class="row">
+                  <span>{t('Styl přehrávače')}</span>
+                  <select value={widget.config?.variant ?? 'default'} onchange={(e) => setOption('variant', str(e), 'default')}>
+                    <option value="default">{t('Výchozí')}</option>
+                    <option value="phonebox">PhoneBox</option>
+                  </select>
+                </label>
+                <label class="row">
+                  <span>{t('Audio vizualizér')}</span>
+                  <input
+                    type="checkbox"
+                    checked={widget.config?.showVisualizer !== false && widget.config?.visualizer !== false}
+                    onchange={(e) => {
+                      setOption('showVisualizer', on(e), true);
+                      setOption('visualizer', undefined, undefined);
+                    }}
+                  />
+                </label>
+                <label class="row">
+                  <span>{t('Styl vizualizéru')}</span>
+                  <select value={widget.config?.visualizerMode ?? 'bars'} onchange={(e) => setOption('visualizerMode', str(e), 'bars')}>
+                    <option value="bars">{t('Pruhy')}</option>
+                    <option value="wave">{t('Vlna')}</option>
+                    <option value="glow">{t('Záře')}</option>
+                    <option value="both">{t('Pruhy + vlna')}</option>
+                  </select>
+                </label>
                 <label class="row">
                   <span>{t('Obarvit obalem alba')}</span>
                   <input type="checkbox" checked={widget.config?.artBackground !== false} onchange={(e) => setOption('artBackground', on(e), true)} />
+                </label>
+              {:else if widget.type === 'metrics'}
+                <label class="row">
+                  <span>{t('Rozvržení')}</span>
+                  <select value={widget.config?.layout ?? 'auto'} onchange={(e) => setOption('layout', str(e), 'auto')}>
+                    <option value="auto">{t('Automaticky')}</option>
+                    <option value="row">{t('Řádek (4 karty)')}</option>
+                    <option value="quad">{t('Mřížka 2×2')}</option>
+                  </select>
+                </label>
+              {:else if widget.type === 'visualizer'}
+                <label class="row">
+                  <span>{t('Režim')}</span>
+                  <select value={widget.config?.mode ?? 'both'} onchange={(e) => setOption('mode', str(e), 'both')}>
+                    <option value="both">{t('Pruhy + vlna')}</option>
+                    <option value="bars">{t('Pruhy')}</option>
+                    <option value="wave">{t('Vlna')}</option>
+                    <option value="glow">{t('Záře')}</option>
+                  </select>
+                </label>
+                {@render slider(t('Citlivost'), widget.config?.sensitivity ?? 1.2, 0.5, 3, 0.1, (v) => setOption('sensitivity', v, 1.2), '×')}
+              {:else if widget.type === 'weather'}
+                <label class="row">
+                  <span>{t('Jednotka teploty')}</span>
+                  <select value={widget.config?.unit ?? 'c'} onchange={(e) => setOption('unit', str(e), 'c')}>
+                    <option value="c">°C</option>
+                    <option value="f">°F</option>
+                  </select>
                 </label>
               {:else if widget.type === 'system'}
                 <label class="row">
@@ -1624,6 +1679,10 @@
           <p class="hint">{@html t('Vlastní soubor (.ttf, .otf, .woff, .woff2) má přednost před stylem.')}</p>
         {:else if tab === 'pages'}
           <h2>{t('Stránky')}</h2>
+          <div class="actions" style="margin-bottom:12px">
+            <button class="btn" onclick={() => (choosing = true)}>+ New Page</button>
+            <button class="btn danger" onclick={resetPages}>Reset Pages</button>
+          </div>
           {#each cfg.pages as page (page.id)}
             <fieldset>
               <label class="row">
@@ -1785,6 +1844,25 @@
               <button class="keycap add" onclick={addKey} title={t('Přidat tlačítko')}>+</button>
             </div>
 
+            <h3>Quick-Add Prebuilt Buttons</h3>
+            <div class="preset-tabs">
+              {#each BUTTON_PRESET_CATEGORIES as cat (cat.id)}
+                <button class="btn" class:on={presetCategory === cat.id} onclick={() => (presetCategory = cat.id)}>
+                  {cat.label}
+                </button>
+              {/each}
+            </div>
+            <div class="preset-grid">
+              {#each shownPresets as p (p.id)}
+                <button class="preset-btn" onclick={() => addPresetKey(p.button)} title={p.button.label}>
+                  <span class="preset-ico" style="background:{palette[p.button.color ?? ''] ?? p.button.color ?? '#38bdf8'}">
+                    <Glyph name={p.button.icon} size={15} />
+                  </span>
+                  <span>{p.button.label}</span>
+                </button>
+              {/each}
+            </div>
+
             {#if key}
               <fieldset>
                 <div class="actions">
@@ -1892,7 +1970,7 @@
                 <h3>{t('Co tlačítko udělá')}</h3>
                 <label class="row">
                   <span>{t('Akce')}</span>
-                  <select value={key.action.do} onchange={(e) => setActionKind(str(e) as Action['do'])}>
+                  <select value={key.action.do} onchange={(e) => setActionKind(str(e))}>
                     {#each actionKinds as [value, name] (value)}
                       <option {value}>{name}</option>
                     {/each}
@@ -1925,6 +2003,9 @@
                 {:else if key.action.do === 'audio.set_volume'}
                   {@const a = key.action}
                   {@render slider(t('Hlasitost'), Math.round(a.level * 100), 0, 100, 5, (v) => (a.level = v / 100), ' %')}
+                {:else if (key.action.do as string) === 'display.set_brightness'}
+                  {@const a = key.action as unknown as { level: number }}
+                  {@render slider(t('Jas'), Math.round(a.level ?? 80), 0, 100, 5, (v) => (a.level = v), ' %')}
                 {/if}
               </fieldset>
             {/if}
@@ -2123,6 +2204,18 @@
       <div class="stage"><div class="phone waiting"></div></div>
     {/if}
   </main>
+
+  {#if cfg}
+    <PagePlannerModal
+      open={choosing}
+      existingIds={allIds()}
+      themeOptions={themeNames}
+      {widgetNames}
+      tr={t}
+      oncreate={createPlannedPage}
+      onclose={() => (choosing = false)}
+    />
+  {/if}
 </div>
 
 <style>
@@ -2751,83 +2844,6 @@
     flex: 1;
   }
 
-  /* ---- Ready-made pages ---- */
-  .gallery {
-    margin: 0 0 14px;
-  }
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 10px;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    text-align: left;
-    padding: 9px;
-    border-radius: 12px;
-    background: var(--e-raise);
-    border: 1px solid var(--e-line);
-    transition: border-color 0.12s, transform 0.12s;
-  }
-  .card:hover {
-    border-color: var(--e-accent);
-    transform: translateY(-1px);
-  }
-  .card strong {
-    margin-top: 8px;
-    font-size: 13px;
-  }
-  .card small {
-    margin-top: 2px;
-    color: var(--e-mute);
-    font-size: 11.5px;
-    line-height: 1.35;
-  }
-  /* The page in small: the same 12 × 6 grid as the phone. */
-  .mini {
-    position: relative;
-    display: block;
-    width: 100%;
-    aspect-ratio: 2 / 1;
-    border-radius: 7px;
-    background: #000;
-    overflow: hidden;
-  }
-  .mini.empty {
-    border: 1px dashed var(--e-line2);
-    background: none;
-  }
-  .mini i {
-    position: absolute;
-    padding: 2px;
-  }
-  .mini .what,
-  .mini .grid {
-    width: 100%;
-    height: 100%;
-    border-radius: 4px;
-    background: #2a2a33;
-  }
-  .mini .what {
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-    color: var(--e-dim);
-    font-size: 9px;
-    font-style: normal;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .mini .grid {
-    display: grid;
-    gap: 2px;
-    padding: 3px;
-  }
-  .mini .grid b {
-    border-radius: 2px;
-    opacity: 0.9;
-  }
   .qr {
     width: 220px;
     margin: 14px auto 0;
@@ -3323,5 +3339,51 @@
   }
   .stage .hint {
     margin-top: 26px;
+  }
+  .preset-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .preset-tabs .btn.on {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+  }
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 6px;
+    max-height: 185px;
+    overflow-y: auto;
+    margin-bottom: 14px;
+  }
+  .preset-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+  }
+  .preset-btn:hover {
+    border-color: var(--accent);
+    background: rgba(255, 255, 255, 0.11);
+  }
+  .preset-ico {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    color: #fff;
   }
 </style>

@@ -109,6 +109,46 @@ const table: Table = {
   'Nic na seznamu': ['Nothing on the list', 'Nič na zozname', 'Die Liste ist leer', 'Lista jest pusta', 'La lista está vacía', 'La liste est vide'],
   'Nový úkol': ['New task', 'Nová úloha', 'Neue Aufgabe', 'Nowe zadanie', 'Nueva tarea', 'Nouvelle tâche'],
   'Přidat': ['Add', 'Pridať', 'Hinzufügen', 'Dodaj', 'Añadir', 'Ajouter'],
+
+  // Weather & Clock Status Strip
+  'Počasí': ['Weather', 'Počasie', 'Wetter', 'Pogoda', 'Clima', 'Météo'],
+  'Počasí nedostupné': ['Weather unavailable', 'Počasie nedostupné', 'Wetter nicht verfügbar', 'Pogoda niedostępna', 'Clima no disponible', 'Météo indisponible'],
+  'Načítám počasí…': ['Loading weather…', 'Načítavam počasie…', 'Wetter wird geladen…', 'Ładowanie pogody…', 'Cargando el clima…', 'Chargement météo…'],
+  'Pocitově {temp}°': ['Feels like {temp}°', 'Pocitovo {temp}°', 'Gefühlt {temp}°', 'Odczuwalna {temp}°', 'Sensación {temp}°', 'Ressenti {temp}°'],
+  'čeká': ['waiting', 'čaká', 'wartet', 'oczekuje', 'en espera', 'en attente'],
+  'nepřečteno': ['unread', 'neprečítané', 'ungelesen', 'nieprzeczytane', 'sin leer', 'non lus'],
+  'Nedostupné': ['Unavailable', 'Nedostupné', 'Nicht verfügbar', 'Niedostępne', 'No disponible', 'Indisponible'],
+
+  // Notifications
+  'Oznámení': ['Notifications', 'Oznámenia', 'Benachrichtigungen', 'Powiadomienia', 'Notificaciones', 'Notifications'],
+  'Vše': ['All', 'Všetko', 'Alle', 'Wszystkie', 'Todas', 'Toutes'],
+  'Zprávy': ['Messaging', 'Správy', 'Nachrichten', 'Wiadomości', 'Mensajes', 'Messages'],
+  'Označit vše jako přečtené': ['Mark all read', 'Označiť všetko ako prečítané', 'Alle gelesen', 'Oznacz wszystkie', 'Marcar todo leído', 'Tout marquer lu'],
+  'Vymazat vše': ['Clear', 'Vymazať', 'Leeren', 'Wyczyść', 'Limpiar', 'Effacer'],
+  'Žádná oznámení': ['No notifications yet', 'Zatiaľ žiadne oznámenia', 'Noch keine Benachrichtigungen', 'Brak powiadomień', 'Sin notificaciones', 'Aucune notification'],
+  'Sledování oznámení není dostupné': ['Listener unavailable', 'Sledovanie oznámení nie je dostupné', 'Listener nicht verfügbar', 'Nasłuch niedostępny', 'Escucha no disponible', 'Écoute indisponible'],
+  'Nerušit aktivní — zvuky jsou ztlumené': ['Do Not Disturb is active — chimes muted', 'Nerušiť je aktívne — zvuky sú stlmené', 'Bitte nicht stören aktiv — Töne stumm', 'Nie przeszkadzać — dźwięki wyciszone', 'No molestar activo — sonidos silenciados', 'Ne pas déranger actif — sons coupés'],
+  'Ztlumit zvuky': ['Mute chimes', 'Stlmiť zvuky', 'Töne stumm', 'Wycisz dźwięki', 'Silenciar tonos', 'Couper les sons'],
+  'Zvuky zapnuty': ['Chimes on', 'Zvuky zapnuté', 'Töne an', 'Dźwięki włączone', 'Tonos activados', 'Sons activés'],
+
+  // Quick Controls
+  'Rychlé ovládání': ['Quick Controls', 'Rýchle ovládanie', 'Schnellsteuerung', 'Szybkie sterowanie', 'Controles rápidos', 'Contrôles rapides'],
+  'Wi-Fi': ['Wi-Fi', 'Wi-Fi', 'WLAN', 'Wi-Fi', 'Wi-Fi', 'Wi-Fi'],
+  'Bluetooth': ['Bluetooth', 'Bluetooth', 'Bluetooth', 'Bluetooth', 'Bluetooth', 'Bluetooth'],
+  'Nerušit': ['Do Not Disturb', 'Nerušiť', 'Nicht stören', 'Nie przeszkadzać', 'No molestar', 'Ne pas déranger'],
+  'Zvuk': ['Audio Mute', 'Zvuk', 'Ton aus', 'Wycisz dźwięk', 'Silenciar audio', 'Muet audio'],
+  'Mikrofon': ['Mic Mute', 'Mikrofón', 'Mikrofon', 'Mikrofon', 'Micrófono', 'Micro'],
+  'Zamknout PC': ['Lock PC', 'Zamknúť PC', 'PC sperren', 'Zablokuj PC', 'Bloquear PC', 'Verrouiller PC'],
+  'Uspat PC': ['Sleep PC', 'Uspať PC', 'PC Energiesparmodus', 'Uśpij PC', 'Suspender PC', 'Veille PC'],
+  'Jas displeje': ['Brightness', 'Jas displeja', 'Helligkeit', 'Jasność', 'Brillo', 'Luminosité'],
+  'Externí displej / N/A': ['External display / N/A', 'Externý displej / N/A', 'Externes Display / N/A', 'Zewnętrzny ekran / N/A', 'Pantalla externa / N/A', 'Écran externe / N/A'],
+  'Opravdu uspat počítač?': ['Put PC to sleep?', 'Naozaj uspať počítač?', 'PC in den Energiesparmodus versetzen?', 'Uśpić komputer?', '¿Suspender el ordenador?', "Mettre l'ordinateur en veille ?"],
+  'Uspat': ['Sleep', 'Uspať', 'Energiesparmodus', 'Uśpij', 'Suspender', 'Mettre en veille'],
+  'Zrušit': ['Cancel', 'Zrušiť', 'Abbrechen', 'Anuluj', 'Cancelar', 'Annuler'],
+  'Zapnuto': ['ON', 'ZAP', 'EIN', 'WŁ', 'ON', 'ON'],
+  'Vypnuto': ['OFF', 'VYP', 'AUS', 'WYŁ', 'OFF', 'OFF'],
+  'Ztlumeno': ['Muted', 'Stlmené', 'Stumm', 'Wyciszony', 'Silenciado', 'Muet'],
+  'Aktivní': ['Active', 'Aktívne', 'Aktiv', 'Aktywny', 'Activo', 'Actif'],
 };
 
 export const t = translator(table);

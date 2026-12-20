@@ -25,7 +25,17 @@ export type Action =
   | { do: 'system.screenshot' }
   | { do: 'system.desktop_next' }
   | { do: 'system.desktop_prev' }
+  | { do: 'system.wifi_toggle' }
+  | { do: 'system.wifi_set'; enabled: boolean }
+  | { do: 'system.bluetooth_toggle' }
+  | { do: 'system.bluetooth_set'; enabled: boolean }
+  | { do: 'system.dnd_toggle' }
+  | { do: 'system.dnd_set'; enabled: boolean }
   | { do: 'display.off' }
+  | { do: 'display.set_brightness'; level: number }
+  | { do: 'notify.dismiss'; id: string }
+  | { do: 'notify.mark_read'; id?: string }
+  | { do: 'notify.clear' }
   | { do: 'timer.toggle'; focus?: number; rest?: number }
   | { do: 'timer.reset' }
   | { do: 'timer.skip' }
@@ -35,6 +45,8 @@ export type Action =
   | { do: 'todo.clear_done' }
   | { do: 'process.kill'; name: string }
   | { do: 'process.switch'; name: string }
+  | { do: 'window.focus'; hwnd: number }
+  | { do: 'window.close'; hwnd: number }
   | { do: 'ai.decide'; request: number; allow: boolean };
 
 export interface DiscoveredApp {
@@ -238,8 +250,17 @@ export interface GpuStats {
   name: string;
   usagePct?: number | null;
   tempC?: number | null;
+  powerW?: number | null;
   memUsedMb?: number | null;
   memTotalMb?: number | null;
+}
+
+export interface TelemetryHistory {
+  cpu: number[];
+  gpu: number[];
+  ram: number[];
+  netRx: number[];
+  netTx: number[];
 }
 
 export interface DiskStats {
@@ -261,6 +282,15 @@ export interface AudioSpectrum {
   wave: number[];
   peak: number;
   active: boolean;
+}
+
+export interface RunningWindow {
+  hwnd: number;
+  title: string;
+  exe: string;
+  appName: string;
+  active: boolean;
+  minimized: boolean;
 }
 
 export interface FanReading {
@@ -312,10 +342,57 @@ export interface SystemStats {
   netTx: number;
   netConnected?: boolean;
   netName?: string | null;
+  hostname?: string | null;
+  netLatencyMs?: number | null;
   gpu?: GpuStats | null;
   disks?: DiskStats[];
   battery?: BatteryStats | null;
   uptimeSecs?: number;
+  history?: TelemetryHistory;
+}
+
+export interface WeatherStats {
+  available: boolean;
+  tempC?: number | null;
+  feelsLikeC?: number | null;
+  highC?: number | null;
+  lowC?: number | null;
+  condition: string;
+  icon: string;
+  city: string;
+  updatedAt: number;
+}
+
+export interface DesktopNotification {
+  id: string;
+  app: string;
+  appId: string;
+  category: 'messaging' | 'mail' | 'system' | 'app' | string;
+  title: string;
+  body: string;
+  ts: number;
+  read: boolean;
+  source: 'windows' | 'push' | string;
+}
+
+export interface NotificationFeed {
+  items: DesktopNotification[];
+  unreadCount: number;
+  listenerStatus: 'active' | 'fallback' | 'denied' | 'unavailable' | string;
+  latestSeq: number;
+  dndActive: boolean;
+}
+
+export interface SystemControlsState {
+  wifiEnabled?: boolean | null;
+  wifiAvailable: boolean;
+  bluetoothEnabled?: boolean | null;
+  bluetoothAvailable: boolean;
+  dndEnabled?: boolean | null;
+  brightnessPct?: number | null;
+  audioMuted?: boolean | null;
+  audioVolumePct?: number | null;
+  micMuted?: boolean | null;
 }
 
 export interface MediaSessionInfo {

@@ -7,7 +7,7 @@
   import AlertBanner from './lib/AlertBanner.svelte';
   import { alerts, type AlertLevel, type ToneKind } from './lib/alerts.svelte';
   import TouchEditor from './lib/TouchEditor.svelte';
-  import type { PhoneNotification } from './lib/types';
+  import type { NotificationFeed, PhoneNotification } from './lib/types';
   import { Pencil } from '@lucide/svelte';
   import { keepAwake } from './lib/awake';
   import { setLanguage } from './lib/i18n.svelte';
@@ -161,6 +161,53 @@
     const validTones: ToneKind[] = ['chime', 'cyber', 'bell', 'alert', 'alarm'];
     const tone = n.sound && validTones.includes(n.sound as ToneKind) ? (n.sound as ToneKind) : undefined;
     alerts.push({ title: n.title, body: n.body, level, source: 'PC', tone });
+  });
+
+  // Globally capture live Windows desktop notifications across all pages (deduping initial snapshot & `push`).
+  $effect(() => conn.subscribe('system.notifications'));
+  let notifInitialized = false;
+  let lastNotifSeq = 0;
+  const seenNotifIds = new Set<string>();
+  function recordSeenNotifs(items: NotificationFeed['items']) {
+    for (const it of items) seenNotifIds.add(it.id);
+    while (seenNotifIds.size > 200) {
+      const oldest = seenNotifIds.values().next().value;
+      if (oldest === undefined) break;
+      seenNotifIds.delete(oldest);
+    }
+  }
+  $effect(() => {
+    const feed = conn.data['system.notifications'] as NotificationFeed | undefined;
+    if (!feed) return;
+    if (!notifInitialized) {
+      notifInitialized = true;
+      lastNotifSeq = feed.latestSeq;
+      recordSeenNotifs(feed.items);
+      return;
+    }
+    if (feed.latestSeq < lastNotifSeq) {
+      lastNotifSeq = feed.latestSeq;
+      recordSeenNotifs(feed.items);
+      return;
+    }
+    if (feed.latestSeq > lastNotifSeq) {
+      lastNotifSeq = feed.latestSeq;
+      const newest = [...feed.items]
+        .sort((a, b) => b.ts - a.ts)
+        .find((it) => !it.read && it.source !== 'push' && !seenNotifIds.has(it.id));
+      recordSeenNotifs(feed.items);
+      if (newest && !feed.dndActive) {
+        alerts.push({
+          title: `${newest.app}: ${newest.title}`,
+          body: newest.body,
+          level: 'info',
+          source: newest.app,
+          tone: 'chime',
+        });
+      }
+    } else {
+      recordSeenNotifs(feed.items);
+    }
   });
 </script>
 

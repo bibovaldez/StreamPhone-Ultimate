@@ -15,6 +15,8 @@ pub const LANGUAGES: [&str; 7] = ["en", "cs", "sk", "de", "pl", "es", "fr"];
 /// Names in the built-in config (English) and their translations: cs, sk, de, pl, es, fr.
 const NAMES: &[(&str, [&str; 6])] = &[
     ("Home", ["Domů", "Domov", "Start", "Start", "Inicio", "Accueil"]),
+    ("Overview", ["Přehled", "Prehľad", "Übersicht", "Przegląd", "Resumen", "Aperçu"]),
+    ("Notifications", ["Oznámení", "Oznámenia", "Benachrichtigungen", "Powiadomienia", "Notificaciones", "Notifications"]),
     ("Work", ["Práce", "Práca", "Arbeit", "Praca", "Trabajo", "Travail"]),
     ("Deck", ["Deck", "Deck", "Deck", "Deck", "Deck", "Deck"]),
     ("Windows Controls", ["Ovládání Windows", "Ovládanie Windows", "Windows-Steuerung", "Sterowanie Windows", "Controles de Windows", "Contrôles Windows"]),

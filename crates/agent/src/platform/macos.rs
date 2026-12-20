@@ -15,7 +15,7 @@ use std::process::Command;
 use anyhow::{anyhow, bail, Context, Result};
 
 use super::MediaCmd;
-use crate::protocol::{MediaNow, Volume};
+use crate::protocol::{DesktopNotification, MediaNow, SystemControlsState, Volume};
 
 /// Separates the fields a script returns; cannot occur in a track title.
 const SEP: char = '\u{1f}';
@@ -276,6 +276,61 @@ pub fn firewall_open(_port: u16) -> Option<bool> {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn open_firewall(_port: u16) -> Result<()> {
     Err(anyhow::anyhow!("not supported on this system"))
+}
+
+pub fn poll_notifications() -> (Vec<DesktopNotification>, &'static str) {
+    (Vec::new(), "unavailable")
+}
+
+pub fn dismiss_notification(_id: &str) -> Result<()> {
+    Ok(())
+}
+
+pub fn controls_state() -> SystemControlsState {
+    let vol = volume().ok();
+    SystemControlsState {
+        wifi_enabled: None,
+        wifi_available: false,
+        bluetooth_enabled: None,
+        bluetooth_available: false,
+        dnd_enabled: None,
+        brightness_pct: None,
+        audio_muted: vol.map(|v| v.muted),
+        audio_volume_pct: vol.map(|v| (v.level * 100.0).round() as u8),
+        mic_muted: vol.and_then(|v| v.mic_muted),
+    }
+}
+
+pub fn set_wifi(_enabled: bool) -> Result<()> {
+    bail!("Wi-Fi toggle is not supported on macOS yet")
+}
+
+pub fn toggle_wifi() -> Result<()> {
+    bail!("Wi-Fi toggle is not supported on macOS yet")
+}
+
+pub fn set_bluetooth(_enabled: bool) -> Result<()> {
+    bail!("Bluetooth toggle is not supported on macOS yet")
+}
+
+pub fn toggle_bluetooth() -> Result<()> {
+    bail!("Bluetooth toggle is not supported on macOS yet")
+}
+
+pub fn dnd_enabled() -> Option<bool> {
+    None
+}
+
+pub fn set_dnd(_enabled: bool) -> Result<()> {
+    bail!("Do Not Disturb toggle is not supported on macOS yet")
+}
+
+pub fn toggle_dnd() -> Result<()> {
+    bail!("Do Not Disturb toggle is not supported on macOS yet")
+}
+
+pub fn set_brightness(_level: u8) -> Result<()> {
+    bail!("display brightness is not supported on macOS yet")
 }
 
 #[cfg(test)]

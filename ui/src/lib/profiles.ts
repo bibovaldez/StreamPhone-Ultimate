@@ -277,9 +277,71 @@ export const BUILTIN_PROFILES: ProfileDef[] = [
       },
     ],
   },
+  {
+    id: 'phonebox',
+    name: 'PhoneBox Desk',
+    icon: 'layout-dashboard',
+    theme: 'amoled',
+    pages: [
+      {
+        id: 'pb-overview',
+        name: 'PhoneBox Dashboard',
+        category: 'Dashboards',
+        widgets: [
+          {
+            id: 'pb-clock',
+            type: 'clock',
+            x: 0,
+            y: 0,
+            w: 6,
+            h: 4,
+            config: { statusStrip: true, weather: true, seconds: true, frameless: true },
+          },
+          {
+            id: 'pb-media',
+            type: 'media',
+            x: 6,
+            y: 0,
+            w: 6,
+            h: 4,
+            config: { variant: 'phonebox', showVisualizer: true, visualizerMode: 'bars', artBackground: true },
+          },
+          {
+            id: 'pb-metrics',
+            type: 'metrics',
+            x: 0,
+            y: 4,
+            w: 12,
+            h: 2,
+            config: { layout: 'row', sparklines: true, alerts: true },
+          },
+        ],
+      },
+      {
+        id: 'pb-notifications',
+        name: 'Notifications',
+        category: 'Dashboards',
+        widgets: [
+          { id: 'pb-notif-feed', type: 'notifications', x: 0, y: 0, w: 7, h: 6 },
+          { id: 'pb-notif-ctrl', type: 'controls', x: 7, y: 0, w: 5, h: 3 },
+          { id: 'pb-notif-clock', type: 'clock', x: 7, y: 3, w: 5, h: 3, config: { seconds: true, date: true } },
+        ],
+      },
+      {
+        id: 'pb-controls',
+        name: 'Quick Controls',
+        category: 'Controls',
+        widgets: [
+          { id: 'pb-ctrl-panel', type: 'controls', x: 0, y: 0, w: 7, h: 6 },
+          { id: 'pb-ctrl-metrics', type: 'metrics', x: 7, y: 0, w: 5, h: 4, config: { layout: 'quad' } },
+          { id: 'pb-ctrl-battery', type: 'battery', x: 7, y: 4, w: 5, h: 2 },
+        ],
+      },
+    ],
+  },
 ];
 
-/** Ensures `config.profiles` is populated with all 7 built-in profiles while preserving the current pages. */
+/** Ensures `config.profiles` is populated with all built-in profiles while preserving the current pages. */
 export function ensureProfiles(config: Config): ProfileDef[] {
   const existing = config.profiles ? clone(config.profiles) : [];
   const activeId = config.activeProfile ?? 'general';

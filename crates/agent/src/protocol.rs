@@ -113,6 +113,29 @@ pub enum Action {
     DesktopPrev,
     #[serde(rename = "display.off")]
     DisplayOff,
+    #[serde(rename = "display.set_brightness")]
+    SetBrightness { level: u8 },
+    #[serde(rename = "system.wifi_toggle")]
+    WifiToggle,
+    #[serde(rename = "system.wifi_set")]
+    WifiSet { enabled: bool },
+    #[serde(rename = "system.bluetooth_toggle")]
+    BluetoothToggle,
+    #[serde(rename = "system.bluetooth_set")]
+    BluetoothSet { enabled: bool },
+    #[serde(rename = "system.dnd_toggle")]
+    DndToggle,
+    #[serde(rename = "system.dnd_set")]
+    DndSet { enabled: bool },
+    #[serde(rename = "notify.dismiss")]
+    NotifyDismiss { id: String },
+    #[serde(rename = "notify.mark_read")]
+    NotifyMarkRead {
+        #[serde(default)]
+        id: Option<String>,
+    },
+    #[serde(rename = "notify.clear")]
+    NotifyClear,
     /// Starts or pauses the focus timer; lengths are in minutes.
     #[serde(rename = "timer.toggle")]
     TimerToggle {
@@ -139,6 +162,12 @@ pub enum Action {
     /// Brings a listed running application's window to the foreground.
     #[serde(rename = "process.switch")]
     ProcessSwitch { name: String },
+    /// Focuses, restores, or minimizes a running Windows taskbar window by HWND.
+    #[serde(rename = "window.focus")]
+    WindowFocus { hwnd: u64 },
+    /// Gracefully closes a running Windows taskbar window by HWND (`WM_CLOSE`).
+    #[serde(rename = "window.close")]
+    WindowClose { hwnd: u64 },
     /// Answers a Claude Code permission question shown on the phone.
     #[serde(rename = "ai.decide")]
     AiDecide { request: u64, allow: bool },
@@ -168,6 +197,7 @@ pub struct GpuStats {
     pub name: String,
     pub usage_pct: Option<f32>,
     pub temp_c: Option<f32>,
+    pub power_w: Option<f32>,
     pub mem_used_mb: Option<u64>,
     pub mem_total_mb: Option<u64>,
 }
@@ -199,6 +229,17 @@ pub struct AudioSpectrum {
     pub wave: Vec<f32>,
     pub peak: f32,
     pub active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RunningWindow {
+    pub hwnd: u64,
+    pub title: String,
+    pub exe: String,
+    pub app_name: String,
+    pub active: bool,
+    pub minimized: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -249,9 +290,20 @@ pub struct PhoneNotification {
     pub ts: u64,
 }
 
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TelemetryHistory {
+    pub cpu: Vec<f32>,
+    pub gpu: Vec<f32>,
+    pub ram: Vec<f32>,
+    pub net_rx: Vec<f32>,
+    pub net_tx: Vec<f32>,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemStats {
+    pub hostname: Option<String>,
     pub cpu: f32,
     pub cpu_temp_c: Option<f32>,
     pub mem_used: u64,
@@ -262,10 +314,64 @@ pub struct SystemStats {
     pub net_tx: u64,
     pub net_connected: bool,
     pub net_name: Option<String>,
+    pub net_latency_ms: Option<f32>,
     pub gpu: Option<GpuStats>,
     pub disks: Vec<DiskStats>,
     pub battery: Option<BatteryStats>,
     pub uptime_secs: u64,
+    pub history: TelemetryHistory,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WeatherStats {
+    pub available: bool,
+    pub temp_c: Option<f32>,
+    pub feels_like_c: Option<f32>,
+    pub high_c: Option<f32>,
+    pub low_c: Option<f32>,
+    pub condition: String,
+    pub icon: String,
+    pub city: String,
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopNotification {
+    pub id: String,
+    pub app: String,
+    pub app_id: String,
+    pub category: String,
+    pub title: String,
+    pub body: String,
+    pub ts: u64,
+    pub read: bool,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationFeed {
+    pub items: Vec<DesktopNotification>,
+    pub unread_count: usize,
+    pub listener_status: String,
+    pub latest_seq: u64,
+    pub dnd_active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemControlsState {
+    pub wifi_enabled: Option<bool>,
+    pub wifi_available: bool,
+    pub bluetooth_enabled: Option<bool>,
+    pub bluetooth_available: bool,
+    pub dnd_enabled: Option<bool>,
+    pub brightness_pct: Option<u8>,
+    pub audio_muted: Option<bool>,
+    pub audio_volume_pct: Option<u8>,
+    pub mic_muted: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -301,4 +407,49 @@ pub struct Volume {
     pub level: f32,
     pub muted: bool,
     pub mic_muted: Option<bool>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn action_roundtrip_and_config_only_boundary() {
+        let safe_cases = [
+            r#"{"do":"system.wifi_toggle"}"#,
+            r#"{"do":"system.wifi_set","enabled":true}"#,
+            r#"{"do":"system.bluetooth_toggle"}"#,
+            r#"{"do":"system.bluetooth_set","enabled":false}"#,
+            r#"{"do":"system.dnd_toggle"}"#,
+            r#"{"do":"system.dnd_set","enabled":true}"#,
+            r#"{"do":"display.set_brightness","level":75}"#,
+            r#"{"do":"notify.dismiss","id":"win:42"}"#,
+            r#"{"do":"notify.mark_read","id":"win:42"}"#,
+            r#"{"do":"notify.mark_read"}"#,
+            r#"{"do":"notify.clear"}"#,
+        ];
+
+        for raw in safe_cases {
+            let parsed: Action = serde_json::from_str(raw).expect("valid safe action JSON");
+            assert!(!parsed.config_only(), "safe action should not be config_only: {raw}");
+            let serialized = serde_json::to_string(&parsed).expect("serialize action");
+            let reparsed: Action = serde_json::from_str(&serialized).expect("reparse action");
+            assert!(!reparsed.config_only());
+        }
+
+        let restricted_cases = [
+            r#"{"do":"launch","target":"cmd.exe"}"#,
+            r#"{"do":"app.close","target":"notepad.exe"}"#,
+            r#"{"do":"app.switch","target":"notepad"}"#,
+            r#"{"do":"keys","combo":"ctrl+c"}"#,
+            r#"{"do":"macro","steps":[]}"#,
+            r#"{"do":"system.restart"}"#,
+            r#"{"do":"system.shutdown"}"#,
+        ];
+
+        for raw in restricted_cases {
+            let parsed: Action = serde_json::from_str(raw).expect("valid restricted action JSON");
+            assert!(parsed.config_only(), "restricted action must remain config_only: {raw}");
+        }
+    }
 }
