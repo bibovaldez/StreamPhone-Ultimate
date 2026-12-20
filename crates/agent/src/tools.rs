@@ -317,7 +317,11 @@ async fn process_loop(app: Arc<App>) {
     loop {
         sleep(Duration::from_secs(2)).await;
         if !app.hub.has_subscribers(PROCESSES) {
-            warm = false;
+            if warm {
+                warm = false;
+                sys = System::new();
+                app.tools.listed.lock().unwrap().clear();
+            }
             continue;
         }
         sys.refresh_processes(ProcessesToUpdate::All, true);

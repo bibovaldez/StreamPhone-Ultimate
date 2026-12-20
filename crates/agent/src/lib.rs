@@ -110,6 +110,29 @@ pub fn run_cli(args: &[String]) -> bool {
     cli::run(args)
 }
 
+/// Opens a URL in the user's default browser (used by the tray's zero-WebView browser mode).
+pub fn open_url(url: &str) {
+    let target = url.to_owned();
+    let _ = std::thread::spawn(move || {
+        let _ = platform::launch(&target, None);
+    });
+}
+
+/// Hints the OS to trim freed pages from this process's working set (e.g. after closing WebView2).
+pub fn trim_memory() {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetCurrentProcess() -> *mut core::ffi::c_void;
+            fn SetProcessWorkingSetSize(process: *mut core::ffi::c_void, min: usize, max: usize) -> i32;
+        }
+        unsafe {
+            let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+        }
+    }
+}
+
 /// Offers the dashboard on the local network while Wi-Fi is switched on in
 /// the config. It listens on the PC's private addresses only (one per network
 /// adapter: cable, Wi-Fi), never on every interface, and follows them when the

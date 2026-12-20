@@ -47,7 +47,12 @@ async fn system_loop(app: Arc<App>) {
         sleep(Duration::from_millis(interval_ms)).await;
 
         if !app.hub.has_subscribers(SYSTEM_STATS) {
-            warm = false;
+            if warm {
+                warm = false;
+                sys = System::new();
+                cached_gpu = None;
+                cached_battery = None;
+            }
             continue;
         }
 
@@ -156,6 +161,11 @@ async fn media_loop(app: Arc<App>) {
         }
 
         if !app.hub.has_subscribers(MEDIA_NOW) {
+            if art_id.is_some() {
+                track_key.clear();
+                art_id = None;
+                *app.art.lock().unwrap() = None;
+            }
             continue;
         }
         let mut media = match spawn_blocking(platform::media_now).await {
@@ -188,6 +198,9 @@ async fn media_loop(app: Arc<App>) {
             }
             now.art = art_id.clone();
         } else {
+            if art_id.is_some() {
+                *app.art.lock().unwrap() = None;
+            }
             track_key.clear();
             art_id = None;
         }
