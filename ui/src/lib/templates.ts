@@ -40,7 +40,7 @@ export interface InstantiatePageOptions {
 
 type Box = [x: number, y: number, w: number, h: number];
 
-const VALID_GRIDS: GridName[] = ['12x6', '18x9', '24x12'];
+const VALID_GRIDS: GridName[] = ['12x6', '18x9', '24x12', '6x12', '4x8'];
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
@@ -224,6 +224,51 @@ export function getTemplates(tr: TranslateFn = defaultTranslate): Template[] {
   ];
 
   return [
+    {
+      id: 'ultimate-main',
+      name: 'Ultimate Main Dashboard',
+      about: 'Pre-built main dashboard with status clock, weather, PhoneBox media, system monitor, and 8 quick-launch apps.',
+      category: 'dashboards',
+      recommendedGrid: '12x6',
+      widgets: [
+        widget('clock', [0, 0, 5, 4], { statusStrip: true, weather: true, seconds: true }),
+        widget('media', [5, 0, 4, 4], { variant: 'phonebox', showVisualizer: true, visualizerMode: 'bars', artBackground: true }),
+        widget('system', [9, 0, 3, 4]),
+        deck([0, 4, 12, 2], 8, [
+          key('Chrome', 'globe', 'cyan', launch('chrome.exe')),
+          key('Edge', 'compass', 'blue', launch('msedge.exe')),
+          key('Discord', 'message', 'indigo', launch('discord:')),
+          key('Spotify', 'music', 'green', launch('spotify:')),
+          key('Steam', 'gamepad', 'purple', launch('steam://open/main')),
+          key('VS Code', 'code', 'blue', launch('%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe')),
+          key('OBS', 'video', 'pink', launch('obs64.exe')),
+          key('Files', 'folder', 'yellow', launch('explorer.exe')),
+        ]),
+      ],
+    },
+    {
+      id: 'visualizer-soundboard',
+      name: 'Visualizer & Soundboard',
+      about: 'Album-cover audio visualizer with Mini Monitor alongside tactile SFX Soundboard pads.',
+      category: 'media',
+      recommendedGrid: '12x6',
+      widgets: [
+        widget('visualizer', [0, 0, 7, 6], { mode: 'mirror', sensitivity: 1.25, coverBackground: true, miniMonitor: true }),
+        widget('soundboard', [7, 0, 5, 6], { output: 'both', columns: 2 }),
+      ],
+    },
+    {
+      id: 'ai-process-hub',
+      name: 'AI & Process Command',
+      about: 'Interactive AI Sessions with quick-action popup, live process monitor with sparkline, and system metrics.',
+      category: 'work',
+      recommendedGrid: '12x6',
+      widgets: [
+        widget('ai', [0, 0, 5, 4]),
+        widget('processes', [5, 0, 7, 4]),
+        widget('metrics', [0, 4, 12, 2], { layout: 'row', sparklines: true, alerts: true }),
+      ],
+    },
     {
       id: 'phonebox-overview',
       name: tr('PhoneBox Dashboard'),

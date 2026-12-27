@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AppWindow, X } from '@lucide/svelte';
+  import { AppWindow, Loader2, X } from '@lucide/svelte';
   import { buzz, conn } from '../conn.svelte';
   import Glyph from '../Glyph.svelte';
   import { iconForApp } from '../icons';
@@ -16,15 +16,25 @@
   // Wide short widgets render as a Windows-style horizontal dock; taller widgets show full window titles.
   const dockMode = $derived(def.config?.layout === 'dock' || (def.config?.layout !== 'list' && wNorm >= 6 && hNorm <= 2.4));
 
-  function focusWin(w: RunningWindow) {
+  let loadingHwnd = $state<number | null>(null);
+
+  async function focusWin(w: RunningWindow) {
+    if (loadingHwnd === w.hwnd) return;
     buzz();
-    conn.action({ do: 'window.focus', hwnd: w.hwnd });
+    loadingHwnd = w.hwnd;
+    const minSpin = new Promise((r) => setTimeout(r, 240));
+    await Promise.all([conn.action({ do: 'window.focus', hwnd: w.hwnd }), minSpin]);
+    if (loadingHwnd === w.hwnd) loadingHwnd = null;
   }
 
-  function closeWin(e: Event, w: RunningWindow) {
+  async function closeWin(e: Event, w: RunningWindow) {
     e.stopPropagation();
+    if (loadingHwnd === w.hwnd) return;
     buzz(25);
-    conn.action({ do: 'window.close', hwnd: w.hwnd });
+    loadingHwnd = w.hwnd;
+    const minSpin = new Promise((r) => setTimeout(r, 240));
+    await Promise.all([conn.action({ do: 'window.close', hwnd: w.hwnd }), minSpin]);
+    if (loadingHwnd === w.hwnd) loadingHwnd = null;
   }
 </script>
 
@@ -52,7 +62,11 @@
           onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && focusWin(w)}
         >
           <span class="badge" style="--tint:{tint}">
-            <Glyph name={visual.icon} size={dockMode ? '4.4vmin' : '3.6vmin'} />
+            {#if loadingHwnd === w.hwnd}
+              <Loader2 size={dockMode ? '4.2vmin' : '3.4vmin'} class="spin" />
+            {:else}
+              <Glyph name={visual.icon} size={dockMode ? '4.4vmin' : '3.6vmin'} />
+            {/if}
           </span>
           <div class="meta">
             <span class="app">{w.appName}</span>
@@ -164,6 +178,14 @@
     color: #fff;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 70%), var(--tint);
     box-shadow: 0 0.5vmin 1.4vmin rgba(0, 0, 0, 0.35);
+  }
+  .badge :global(.spin) {
+    animation: spin 0.72s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
   .dock-items .badge {
     width: 7vmin;

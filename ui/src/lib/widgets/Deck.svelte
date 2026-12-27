@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Loader2 } from '@lucide/svelte';
   import { buzz, conn } from '../conn.svelte';
   import Glyph from '../Glyph.svelte';
   import Ornament from '../Ornament.svelte';
@@ -72,21 +73,39 @@
   });
 
   let failed = $state<number | null>(null);
+  let loadingKeys = $state<number[]>([]);
+  let folderLoadingIdx = $state<number | null>(null);
   let pendingConfirm = $state<{ idx: number; button: DeckButton } | null>(null);
   let openFolder = $state<DeckButton | null>(null);
+
+  const isKeyLoading = (i: number) => loadingKeys.includes(i);
 
   function needsConfirm(b: DeckButton): boolean {
     return b.confirm === true || b.action?.do === 'system.shutdown' || b.action?.do === 'system.restart';
   }
 
   async function executeButton(i: number) {
+    if (isKeyLoading(i)) return;
     buzz();
-    const res = await conn.press(def.id, i);
+    loadingKeys = [...loadingKeys, i];
+    const minSpin = new Promise((r) => setTimeout(r, 260));
+    const [res] = await Promise.all([conn.press(def.id, i), minSpin]);
+    loadingKeys = loadingKeys.filter((idx) => idx !== i);
     if (!res.ok) {
       failed = i;
       buzz(60);
       setTimeout(() => failed === i && (failed = null), 900);
     }
+  }
+
+  async function executeFolderButton(fi: number, fb: DeckButton) {
+    if (folderLoadingIdx !== null) return;
+    buzz();
+    folderLoadingIdx = fi;
+    const minSpin = new Promise((r) => setTimeout(r, 240));
+    await Promise.all([conn.action(fb.action), minSpin]);
+    folderLoadingIdx = null;
+    openFolder = null;
   }
 
   async function press(i: number) {
@@ -122,11 +141,14 @@
   style="grid-template-columns:repeat({cols},minmax(0,1fr));grid-template-rows:repeat({rows},minmax(0,1fr));--deck-gap:calc(var(--gap) * {gap})"
 >
   {#each buttons as b, i (i)}
+    {@const loading = isKeyLoading(i)}
     <button
       class="key {lookOf(b)} frame-{frameOf(b)}"
       class:failed={failed === i}
+      class:loading
       style="{style(b, i)}{side ? `;width:${side}px;height:${side}px` : ''}"
       aria-label={b.label || b.text}
+      aria-busy={loading}
       onclick={() => press(i)}
     >
       <Ornament kind={skinOf(b)} />
@@ -136,7 +158,9 @@
       {#if b.caption}
         <span class="caption">{b.caption}</span>
       {/if}
-      {#if b.text}
+      {#if loading}
+        <span class="tile loading-tile"><Loader2 class="spin" strokeWidth={2.4} /></span>
+      {:else if b.text}
         <span class="text" class:long={b.text.length > 3}>{b.text}</span>
       {:else if b.image}
         <img class="tile pic" src={assetUrl(b.image)} alt="" draggable="false" />
@@ -171,13 +195,14 @@
         {#each openFolder.folder ?? [] as fb, fi (fi)}
           <button
             class="folder-item"
-            onclick={() => {
-              buzz();
-              conn.action(fb.action);
-              openFolder = null;
-            }}
+            disabled={folderLoadingIdx !== null}
+            onclick={() => executeFolderButton(fi, fb)}
           >
-            <Glyph name={fb.icon} {stroke} />
+            {#if folderLoadingIdx === fi}
+              <Loader2 size="4vmin" class="spin" />
+            {:else}
+              <Glyph name={fb.icon} {stroke} />
+            {/if}
             <span>{fb.label}</span>
           </button>
         {/each}
@@ -233,6 +258,24 @@
   .key.failed {
     border-color: var(--bad);
     animation: shake 0.3s;
+  }
+  .key.loading {
+    filter: brightness(1.12);
+  }
+  .loading-tile :global(svg),
+  .folder-item :global(.spin) {
+    width: 62%;
+    height: 62%;
+    animation: spin 0.72s linear infinite;
+  }
+  .folder-item :global(.spin) {
+    width: 4vmin;
+    height: 4vmin;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   /* Shapes. */

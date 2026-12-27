@@ -86,7 +86,12 @@ class Connection {
     this.askResult = null;
     this.status = 'connecting';
     clearTimeout(this.retry);
-    if (!this.ws) this.open();
+    if (this.ws) {
+      const old = this.ws;
+      this.ws = null;
+      old.close();
+    }
+    this.open();
   }
 
   /**
@@ -98,7 +103,12 @@ class Connection {
     this.codeRefused = false;
     this.status = 'connecting';
     clearTimeout(this.retry);
-    if (!this.ws) this.open();
+    if (this.ws) {
+      const old = this.ws;
+      this.ws = null;
+      old.close();
+    }
+    this.open();
   }
 
   /** Pair this browser after all, instead of the app. */
@@ -108,7 +118,12 @@ class Connection {
     this.status = 'connecting';
     // Do not wait for the slow retry of an unpaired phone.
     clearTimeout(this.retry);
-    if (!this.ws) this.open();
+    if (this.ws) {
+      const old = this.ws;
+      this.ws = null;
+      old.close();
+    }
+    this.open();
   }
 
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -126,6 +141,18 @@ class Connection {
     if (this.started) return;
     this.started = true;
     this.open();
+    if (typeof window !== 'undefined') {
+      const nudge = () => {
+        if (document.visibilityState === 'hidden') return;
+        if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+          clearTimeout(this.retry);
+          this.retryMs = 500;
+          this.open();
+        }
+      };
+      window.addEventListener('online', nudge);
+      document.addEventListener('visibilitychange', nudge);
+    }
   }
 
   private open() {
@@ -164,7 +191,9 @@ class Connection {
           else if (code && outsideApp && !this.stayHere) {
             refused = true;
             this.status = 'unpaired';
-            this.appLink = `streamphone://pair?h=${encodeURIComponent(location.host)}&c=${code}`;
+            const tlsPart = location.protocol === 'https:' ? '&tls=1' : '';
+            const fpPart = this.tlsFingerprint ? `&fp=${encodeURIComponent(this.tlsFingerprint)}` : '';
+            this.appLink = `streamphone://pair?h=${encodeURIComponent(location.host)}&c=${code}${tlsPart}${fpPart}`;
             ws.close();
           } else if (code) this.send({ t: 'pair', code, name: deviceName() });
           else {
@@ -241,6 +270,8 @@ class Connection {
       if (!refused) this.status = 'offline';
       for (const done of this.pending.values()) done({ ok: false, error: 'offline' });
       this.pending.clear();
+      for (const done of this.appsPending.values()) done(this.discoveredApps);
+      this.appsPending.clear();
       // An unpaired phone keeps knocking, slowly: it gets in as soon as it is
       // paired, and a just-unpaired one retries once without its old pairing.
       this.retry = setTimeout(() => this.open(), refused ? 4000 : this.retryMs);
@@ -298,9 +329,14 @@ class Connection {
   }
 
   /** Save updated config from the on-device visual editor and sync to Windows. */
-  saveConfig(next: Config): Promise<Result> {
+  async saveConfig(next: Config): Promise<Result> {
+    const prev = this.config;
     this.config = next;
-    return this.request({ t: 'update_config', config: next });
+    const res = await this.request({ t: 'update_config', config: next });
+    if (!res.ok && this.config === next && prev) {
+      this.config = prev;
+    }
+    return res;
   }
 
   /** Ask the Windows agent to scan Start Menu & common installed apps. */

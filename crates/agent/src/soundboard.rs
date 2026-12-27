@@ -12,7 +12,6 @@ use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
 const MAX_SOUND_BYTES: u64 = 5 * 1024 * 1024;
-const SLOTS: usize = 8;
 static NEXT_SLOT: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Debug, Clone, Serialize)]
@@ -62,16 +61,132 @@ pub fn play(assets_dir: &Path, file: Option<&str>, preset: Option<&str>, volume:
     bail!("sound.play requires either file or preset")
 }
 
-/// Stop all currently playing soundboard clips on the PC.
-pub fn stop_all() -> Result<()> {
-    #[cfg(windows)]
-    {
+#[cfg(windows)]
+mod mci_worker {
+    use std::path::PathBuf;
+    use std::sync::mpsc;
+    use std::sync::OnceLock;
+
+    use anyhow::{bail, Context, Result};
+
+    const SLOTS: usize = 8;
+
+    enum MciCmd {
+        Play {
+            path: PathBuf,
+            volume: f32,
+            reply: mpsc::SyncSender<Result<()>>,
+        },
+        StopAll {
+            reply: mpsc::SyncSender<Result<()>>,
+        },
+    }
+
+    static TX: OnceLock<mpsc::Sender<MciCmd>> = OnceLock::new();
+
+    fn sender() -> &'static mpsc::Sender<MciCmd> {
+        TX.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<MciCmd>();
+            std::thread::Builder::new()
+                .name("sp-mci".to_owned())
+                .spawn(move || {
+                    let mut next_slot: usize = 0;
+                    while let Ok(cmd) = rx.recv() {
+                        match cmd {
+                            MciCmd::Play { path, volume, reply } => {
+                                let res = play_on_thread(&path, volume, &mut next_slot);
+                                let _ = reply.send(res);
+                            }
+                            MciCmd::StopAll { reply } => {
+                                stop_all_on_thread();
+                                let _ = reply.send(Ok(()));
+                            }
+                        }
+                    }
+                })
+                .expect("failed to spawn MCI audio thread");
+            tx
+        })
+    }
+
+    pub fn play(path: PathBuf, volume: f32) -> Result<()> {
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        sender()
+            .send(MciCmd::Play { path, volume, reply: reply_tx })
+            .map_err(|_| anyhow::anyhow!("MCI audio worker stopped"))?;
+        reply_rx.recv().map_err(|_| anyhow::anyhow!("MCI audio worker dropped reply"))?
+    }
+
+    pub fn stop_all() -> Result<()> {
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        sender()
+            .send(MciCmd::StopAll { reply: reply_tx })
+            .map_err(|_| anyhow::anyhow!("MCI audio worker stopped"))?;
+        reply_rx.recv().map_err(|_| anyhow::anyhow!("MCI audio worker dropped reply"))?
+    }
+
+    fn stop_all_on_thread() {
         for i in 0..SLOTS {
             let alias = format!("sp_snd_{i}");
             let _ = mci_cmd(&format!("stop {alias}"));
             let _ = mci_cmd(&format!("close {alias}"));
         }
+    }
+
+    fn play_on_thread(path: &std::path::Path, volume: f32, next_slot: &mut usize) -> Result<()> {
+        let slot = *next_slot % SLOTS;
+        *next_slot = next_slot.wrapping_add(1);
+        let alias = format!("sp_snd_{slot}");
+        let _ = mci_cmd(&format!("stop {alias}"));
+        let _ = mci_cmd(&format!("close {alias}"));
+
+        let path_str = path.to_string_lossy().replace('"', "");
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let media_type = if ext == "wav" { "waveaudio" } else { "mpegvideo" };
+
+        let open_cmd = format!("open \"{path_str}\" type {media_type} alias {alias}");
+        if mci_cmd(&open_cmd).is_err() {
+            mci_cmd(&format!("open \"{path_str}\" alias {alias}"))
+                .with_context(|| format!("failed to open audio file {path_str}"))?;
+        }
+
+        let vol_1000 = (volume.clamp(0.0, 1.0) * 1000.0).round() as u32;
+        let _ = mci_cmd(&format!("setaudio {alias} volume to {vol_1000}"));
+        mci_cmd(&format!("play {alias} from 0"))
+            .with_context(|| format!("failed to play audio file {path_str}"))?;
         Ok(())
+    }
+
+    #[link(name = "winmm")]
+    extern "system" {
+        fn mciSendStringW(
+            lpsz_command: *const u16,
+            lpsz_return_string: *mut u16,
+            cch_return: u32,
+            hwnd_callback: usize,
+        ) -> u32;
+    }
+
+    fn mci_cmd(cmd: &str) -> Result<()> {
+        let wide: Vec<u16> = cmd.encode_utf16().chain(std::iter::once(0)).collect();
+        let code = unsafe { mciSendStringW(wide.as_ptr(), std::ptr::null_mut(), 0, 0) };
+        if code == 0 {
+            Ok(())
+        } else {
+            bail!("MCI error {code} for `{cmd}`")
+        }
+    }
+}
+
+/// Stop all currently playing soundboard clips on the PC.
+pub fn stop_all() -> Result<()> {
+    #[cfg(windows)]
+    {
+        mci_worker::stop_all()
     }
     #[cfg(not(windows))]
     {
@@ -81,58 +196,12 @@ pub fn stop_all() -> Result<()> {
 
 #[cfg(windows)]
 fn play_path(path: &Path, volume: f32) -> Result<()> {
-    let slot = NEXT_SLOT.fetch_add(1, Ordering::Relaxed) % SLOTS;
-    let alias = format!("sp_snd_{slot}");
-    let _ = mci_cmd(&format!("stop {alias}"));
-    let _ = mci_cmd(&format!("close {alias}"));
-
-    let path_str = path.to_string_lossy().replace('"', "");
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let media_type = if ext == "wav" { "waveaudio" } else { "mpegvideo" };
-
-    // Try with explicit type first, then fallback to auto-detection.
-    let open_cmd = format!("open \"{path_str}\" type {media_type} alias {alias}");
-    if mci_cmd(&open_cmd).is_err() {
-        mci_cmd(&format!("open \"{path_str}\" alias {alias}"))
-            .with_context(|| format!("failed to open audio file {path_str}"))?;
-    }
-
-    let vol_1000 = (volume.clamp(0.0, 1.0) * 1000.0).round() as u32;
-    let _ = mci_cmd(&format!("setaudio {alias} volume to {vol_1000}"));
-    mci_cmd(&format!("play {alias} from 0"))
-        .with_context(|| format!("failed to play audio file {path_str}"))?;
-    Ok(())
+    mci_worker::play(path.to_path_buf(), volume)
 }
 
 #[cfg(not(windows))]
 fn play_path(_path: &Path, _volume: f32) -> Result<()> {
     Ok(())
-}
-
-#[cfg(windows)]
-#[link(name = "winmm")]
-extern "system" {
-    fn mciSendStringW(
-        lpsz_command: *const u16,
-        lpsz_return_string: *mut u16,
-        cch_return: u32,
-        hwnd_callback: usize,
-    ) -> u32;
-}
-
-#[cfg(windows)]
-fn mci_cmd(cmd: &str) -> Result<()> {
-    let wide: Vec<u16> = cmd.encode_utf16().chain(std::iter::once(0)).collect();
-    let code = unsafe { mciSendStringW(wide.as_ptr(), std::ptr::null_mut(), 0, 0) };
-    if code == 0 {
-        Ok(())
-    } else {
-        bail!("MCI error {code} for `{cmd}`")
-    }
 }
 
 // ---------------------------------------------------------------------------

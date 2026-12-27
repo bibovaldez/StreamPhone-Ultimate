@@ -106,6 +106,9 @@ async fn client(socket: WebSocket, app: Arc<App>, remote: Option<std::net::IpAdd
         return;
     }
 
+    let mut ping_interval = tokio::time::interval(std::time::Duration::from_secs(15));
+    ping_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
     loop {
         tokio::select! {
             // Unpairing a phone or switching Wi-Fi off cuts it loose at once.
@@ -114,6 +117,11 @@ async fn client(socket: WebSocket, app: Arc<App>, remote: Option<std::net::IpAdd
                     if !app.config.read().unwrap().wireless() || !app.pairing.knows(device) {
                         break;
                     }
+                }
+            }
+            _ = ping_interval.tick() => {
+                if tx.send(Message::Ping(Vec::new().into())).await.is_err() {
+                    break;
                 }
             }
             incoming = rx.next() => {
@@ -197,7 +205,20 @@ async fn client(socket: WebSocket, app: Arc<App>, remote: Option<std::net::IpAdd
                         break;
                     }
                 }
-                Err(RecvError::Lagged(_)) => continue,
+                Err(RecvError::Lagged(_)) => {
+                    // Resync critical non-ephemeral topics so slow Wi-Fi never silently drops config or alerts.
+                    for topic in &topics {
+                        if topic == "audio.spectrum" {
+                            continue;
+                        }
+                        if let Some(last) = app.hub.last(topic) {
+                            if tx.send(Message::Text(last.to_string().into())).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    continue;
+                }
                 Err(RecvError::Closed) => break,
             },
         }
@@ -227,6 +248,28 @@ async fn execute(app: &Arc<App>, action: Action) -> Result<(), String> {
             Ok(Err(err)) => Err(format!("{err:#}")),
             Err(_) => Err("sound stop failed".to_owned()),
         },
+        Action::OnAirToggle => {
+            {
+                let mut oa = app.onair.lock().unwrap();
+                oa.active = !oa.active;
+            }
+            app.kick.notify_waiters();
+            Ok(())
+        }
+        Action::OnAirSet { active, label } => {
+            {
+                let mut oa = app.onair.lock().unwrap();
+                oa.active = *active;
+                if let Some(l) = label {
+                    let trimmed = l.trim();
+                    if !trimmed.is_empty() {
+                        oa.label = trimmed.chars().take(32).collect();
+                    }
+                }
+            }
+            app.kick.notify_waiters();
+            Ok(())
+        }
         _ => match app
             .tools
             .handle(app, &action)

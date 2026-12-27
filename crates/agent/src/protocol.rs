@@ -171,6 +171,12 @@ pub enum Action {
     /// Answers a Claude Code permission question shown on the phone.
     #[serde(rename = "ai.decide")]
     AiDecide { request: u64, allow: bool },
+    /// Focuses the IDE / terminal window associated with an AI session.
+    #[serde(rename = "ai.focus")]
+    AiFocus { id: String },
+    /// Dismisses a finished or stale AI session from the session list.
+    #[serde(rename = "ai.dismiss")]
+    AiDismiss { id: String },
     /// Plays a local soundboard audio file or built-in synthesized preset on PC speakers.
     #[serde(rename = "sound.play")]
     SoundPlay {
@@ -184,6 +190,16 @@ pub enum Action {
     /// Stops all currently playing soundboard clips on PC speakers.
     #[serde(rename = "sound.stop")]
     SoundStop,
+    /// Toggles the manual ON AIR sign state.
+    #[serde(rename = "onair.toggle")]
+    OnAirToggle,
+    /// Sets the manual ON AIR sign state and optional custom label.
+    #[serde(rename = "onair.set")]
+    OnAirSet {
+        active: bool,
+        #[serde(default)]
+        label: Option<String>,
+    },
 }
 
 impl Action {
@@ -337,6 +353,14 @@ pub struct SystemStats {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct HourlyForecast {
+    pub time: String,
+    pub temp_c: f32,
+    pub icon: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct WeatherStats {
     pub available: bool,
     pub temp_c: Option<f32>,
@@ -346,6 +370,19 @@ pub struct WeatherStats {
     pub condition: String,
     pub icon: String,
     pub city: String,
+    #[serde(default)]
+    pub hourly: Vec<HourlyForecast>,
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OnAirState {
+    pub active: bool,
+    pub manual: bool,
+    pub mic_in_use: bool,
+    pub cam_in_use: bool,
+    pub label: String,
     pub updated_at: u64,
 }
 
@@ -440,6 +477,8 @@ mod tests {
             r#"{"do":"notify.mark_read","id":"win:42"}"#,
             r#"{"do":"notify.mark_read"}"#,
             r#"{"do":"notify.clear"}"#,
+            r#"{"do":"onair.toggle"}"#,
+            r#"{"do":"onair.set","active":true,"label":"RECORDING"}"#,
         ];
 
         for raw in safe_cases {

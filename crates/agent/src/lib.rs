@@ -37,6 +37,19 @@ use tokio::sync::Notify;
 use crate::config::Config;
 use crate::hub::Hub;
 
+/// Manual ON AIR override state (toggled from the phone or `POST /api/onair`).
+#[derive(Debug, Clone)]
+pub struct OnAirManual {
+    pub active: bool,
+    pub label: String,
+}
+
+impl Default for OnAirManual {
+    fn default() -> Self {
+        Self { active: false, label: "ON AIR".to_owned() }
+    }
+}
+
 /// Shared state of the agent.
 pub struct App {
     pub hub: Hub,
@@ -55,6 +68,8 @@ pub struct App {
     pub notifications: notifications::Notifications,
     /// Latest measured internet TCP latency (ms) shared with `system.stats`.
     pub latest_ping_ms: Mutex<Option<f32>>,
+    /// Manual ON AIR override state (plus automatic mic/cam detection in `providers`).
+    pub onair: Mutex<OnAirManual>,
     /// Who is online on the watched Discord servers.
     pub discord: discord::Discord,
     /// Phones paired for Wi-Fi.
@@ -221,6 +236,7 @@ pub async fn serve(options: Options, ready: Option<tokio::sync::oneshot::Sender<
         ai: ai::Ai::default(),
         notifications: notifications::Notifications::default(),
         latest_ping_ms: Mutex::new(None),
+        onair: Mutex::new(OnAirManual::default()),
         discord: discord::Discord::default(),
         updates: update::Updates::default(),
         pairing: pairing::Pairing::new(config_dir),

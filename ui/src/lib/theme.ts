@@ -138,6 +138,23 @@ const NARROW = "Bahnschrift, 'DIN Alternate', 'Roboto Condensed', sans-serif-con
 
 /** Built-in themes, as differences from `midnight`. */
 export const presets: Record<string, ThemeDef> = {
+  nookdeck: {
+    colors: {
+      bg: '#08080a',
+      card: '#111114',
+      cardHi: '#1c1c21',
+      line: '#ffffff14',
+      text: '#f5f5f7',
+      dim: '#8e8e98',
+      mute: '#5a5a64',
+      accent: '#38bdf8',
+      ok: '#34d399',
+      warn: '#f59e0b',
+      bad: '#f87171',
+    },
+    card: { opacity: 1, blur: 0, radius: 3.4, border: true, depth: false },
+    gap: 1.8,
+  },
   ultimate: {
     colors: {
       bg: '#000000',
@@ -403,7 +420,7 @@ export const presetNames = Object.keys(presets);
 
 /** The built-in themes sorted for a gallery. */
 export const presetGroups: [group: string, names: string[]][] = [
-  ['basic', ['midnight', 'graphite', 'mono', 'glass', 'paper', 'ocean', 'forest', 'sunset', 'rose', 'coffee', 'luxe']],
+  ['basic', ['nookdeck', 'midnight', 'graphite', 'mono', 'glass', 'paper', 'ocean', 'forest', 'sunset', 'rose', 'coffee', 'luxe']],
   ['cyber', ['cyberpunk', 'hud', 'crt', 'mecha', 'terminal', 'neon', 'cyber', 'redteam', 'blueteam']],
   ['anime', ['sakura', 'manga', 'twilight', 'citypop']],
   ['cozy', ['cotton', 'lavender', 'sage', 'peach', 'nightsky', 'candy']],

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use sysinfo::{Pid, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::time::sleep;
 
 use crate::protocol::Action;
@@ -324,6 +324,8 @@ async fn process_loop(app: Arc<App>) {
     let mut sys = System::new();
     let mut warm = false;
 
+    let refresh_kind = ProcessRefreshKind::nothing().with_cpu().with_memory();
+
     loop {
         sleep(Duration::from_secs(2)).await;
         if !app.hub.has_subscribers(PROCESSES) {
@@ -334,7 +336,7 @@ async fn process_loop(app: Arc<App>) {
             }
             continue;
         }
-        sys.refresh_processes(ProcessesToUpdate::All, true);
+        sys.refresh_processes_specifics(ProcessesToUpdate::All, true, refresh_kind);
         // CPU usage is a delta: the first sample has nothing to compare to.
         if !warm {
             warm = true;
@@ -370,7 +372,7 @@ async fn process_loop(app: Arc<App>) {
                 let (cpu, mem, pids) = &groups[*name];
                 ProcessRow {
                     name: (*name).clone(),
-                    cpu: (cpu * 10.0).round() / 10.0,
+                    cpu: ((cpu.clamp(0.0, 100.0)) * 10.0).round() / 10.0,
                     mem: *mem,
                     count: pids.len(),
                     killable: !is_protected(name),

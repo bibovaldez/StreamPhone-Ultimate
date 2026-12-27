@@ -28,7 +28,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // Signed with the local debug key until the project has a release key;
             // see README ("Signing"). Unlike a debug build it is not debuggable.
             signingConfig = signingConfigs.getByName("debug")

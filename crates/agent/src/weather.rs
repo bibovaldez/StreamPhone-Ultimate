@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
-use crate::protocol::WeatherStats;
+use crate::protocol::{HourlyForecast, WeatherStats};
 use crate::App;
 
 pub const SYSTEM_WEATHER: &str = "system.weather";
@@ -31,7 +31,26 @@ pub fn unavailable(city: &str) -> WeatherStats {
         condition: "Unavailable".to_owned(),
         icon: "cloudy".to_owned(),
         city: city.to_owned(),
+        hourly: Vec::new(),
         updated_at: now_ms(),
+    }
+}
+
+/// Formats an Open-Meteo ISO timestamp (`YYYY-MM-DDTHH:MM`) into `12 AM` / `11 PM`.
+#[cfg_attr(not(any(feature = "https", test)), allow(dead_code))]
+pub fn format_hour_label(iso: &str) -> String {
+    let hour = iso
+        .split('T')
+        .nth(1)
+        .and_then(|t| t.split(':').next())
+        .and_then(|h| h.parse::<u8>().ok())
+        .unwrap_or(0);
+    match hour {
+        0 => "12 AM".to_owned(),
+        1..=11 => format!("{hour} AM"),
+        12 => "12 PM".to_owned(),
+        13..=23 => format!("{} PM", hour - 12),
+        _ => "12 AM".to_owned(),
     }
 }
 
@@ -130,7 +149,7 @@ fn fetch_blocking(configured_city: &str) -> WeatherStats {
     };
 
     let forecast_url = format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1"
+        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,weather_code&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2"
     );
 
     let Ok(resp) = agent.get(&forecast_url).call() else {
@@ -166,6 +185,41 @@ fn fetch_blocking(configured_city: &str) -> WeatherStats {
         .map(|v| (v as f32 * 10.0).round() / 10.0);
 
     let (condition, icon) = wmo_summary(code);
+
+    // Extract the next 4 hourly forecast slots starting from the current hour.
+    let current_hour_prefix = current
+        .and_then(|c| c.get("time"))
+        .and_then(Value::as_str)
+        .map(|s| s.chars().take(13).collect::<String>());
+    let mut hourly = Vec::new();
+    if let Some(h) = json.get("hourly") {
+        let times = h.get("time").and_then(Value::as_array);
+        let temps = h.get("temperature_2m").and_then(Value::as_array);
+        let codes = h.get("weather_code").and_then(Value::as_array);
+        if let (Some(times), Some(temps), Some(codes)) = (times, temps, codes) {
+            let start = current_hour_prefix
+                .as_deref()
+                .and_then(|prefix| {
+                    times
+                        .iter()
+                        .position(|t| t.as_str().is_some_and(|s| s.starts_with(prefix)))
+                })
+                .unwrap_or(0);
+            for offset in 0..4 {
+                let idx = start + offset;
+                let Some(t_str) = times.get(idx).and_then(Value::as_str) else { break };
+                let Some(temp) = temps.get(idx).and_then(Value::as_f64) else { continue };
+                let h_code = codes.get(idx).and_then(Value::as_u64).unwrap_or(code as u64) as u8;
+                let (_, h_icon) = wmo_summary(h_code);
+                hourly.push(HourlyForecast {
+                    time: if offset == 0 { "Now".to_owned() } else { format_hour_label(t_str) },
+                    temp_c: (temp as f32 * 10.0).round() / 10.0,
+                    icon: h_icon.to_owned(),
+                });
+            }
+        }
+    }
+
     WeatherStats {
         available: temp_c.is_some(),
         temp_c,
@@ -175,6 +229,7 @@ fn fetch_blocking(configured_city: &str) -> WeatherStats {
         condition: condition.to_owned(),
         icon: icon.to_owned(),
         city: resolved_city,
+        hourly,
         updated_at: now_ms(),
     }
 }

@@ -142,10 +142,13 @@ impl axum::serve::Listener for TlsListener {
                     continue;
                 }
             };
-            match self.acceptor.accept(tcp).await {
-                Ok(tls) => return (tls, addr),
-                Err(err) => {
+            match tokio::time::timeout(std::time::Duration::from_secs(5), self.acceptor.accept(tcp)).await {
+                Ok(Ok(tls)) => return (tls, addr),
+                Ok(Err(err)) => {
                     tracing::debug!("tls handshake failed from {addr}: {err}");
+                }
+                Err(_) => {
+                    tracing::debug!("tls handshake timed out from {addr}");
                 }
             }
         }

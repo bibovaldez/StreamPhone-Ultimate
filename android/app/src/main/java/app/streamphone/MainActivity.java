@@ -62,6 +62,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * The phone side of StreamPhone: a full-screen window onto the dashboard the PC
@@ -90,6 +93,7 @@ public class MainActivity extends Activity {
     private static final int ASK_NETWORK = 7;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService netPool = Executors.newFixedThreadPool(2);
     private FrameLayout root;
     private WebView web;
     private LinearLayout setup;
@@ -125,8 +129,11 @@ public class MainActivity extends Activity {
         }
 
         // Asked once at the start; "Try again" asks again after a no.
-        if (!mayUseNetwork()) requestPermissions(new String[] {LOCAL_NETWORK}, ASK_NETWORK);
-        findComputer();
+        if (!mayUseNetwork()) {
+            requestPermissions(new String[] {LOCAL_NETWORK}, ASK_NETWORK);
+        } else {
+            findComputer();
+        }
         open(getIntent());
         checkForUpdate();
     }
@@ -156,7 +163,19 @@ public class MainActivity extends Activity {
         hideSystemBars();
         web.onResume();
         // Plugged in or back in range while the app was in the background.
-        if (connected == null) findComputer();
+        if (connected == null) {
+            findComputer();
+        } else {
+            final String cur = connected;
+            final String pinnedFp = prefs.getString(KEY_TLS_FP, null);
+            netPool.execute(() -> {
+                if (!answers(cur, pinnedFp)) {
+                    main.post(() -> {
+                        if (!isFinishing() && cur.equals(connected)) lost();
+                    });
+                }
+            });
+        }
     }
 
     @Override
@@ -168,6 +187,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        netPool.shutdownNow();
         web.destroy();
         super.onDestroy();
     }
@@ -319,20 +339,39 @@ public class MainActivity extends Activity {
         forget.setVisibility(wifi != null ? View.VISIBLE : View.GONE);
         status.setText(R.string.searching);
 
-        new Thread(() -> {
-            String found = null;
-            for (String candidate : candidates) {
-                if (answers(candidate, pinnedFp)) {
-                    found = candidate;
-                    break;
+        netPool.execute(() -> {
+            String foundBase = null;
+            if (candidates.size() == 2) {
+                // Probe USB and saved Wi-Fi concurrently so cold start doesn't wait sequentially.
+                final String c0 = candidates.get(0);
+                final String c1 = candidates.get(1);
+                Future<Boolean> f1 = netPool.submit(() -> answers(c1, pinnedFp));
+                boolean ok0 = answers(c0, pinnedFp);
+                boolean ok1 = false;
+                try {
+                    ok1 = f1.get();
+                } catch (Exception ignored) {
+                    ok1 = false;
+                }
+                if (ok0) foundBase = c0;
+                else if (ok1) foundBase = c1;
+            } else {
+                for (String candidate : candidates) {
+                    if (answers(candidate, pinnedFp)) {
+                        foundBase = candidate;
+                        break;
+                    }
                 }
             }
-            final String base = found;
+            final String base = foundBase;
+            final Map<String, String> localFps = new LinkedHashMap<>();
             // Nothing known answered: look around the network, like a display
             // app listing the screens it can see.
-            final Map<String, String> around = base == null ? lookAround(discoveredFingerprints) : new LinkedHashMap<>();
+            final Map<String, String> around = base == null ? lookAround(localFps) : new LinkedHashMap<>();
             main.post(() -> {
                 if (mine != search || isFinishing()) return;
+                discoveredFingerprints.clear();
+                discoveredFingerprints.putAll(localFps);
                 listComputers(around);
                 if (base != null) {
                     show(base, base);
@@ -343,7 +382,7 @@ public class MainActivity extends Activity {
                     }, 3000);
                 }
             });
-        }).start();
+        });
     }
 
     /**
@@ -510,7 +549,10 @@ public class MainActivity extends Activity {
         String built;
         try {
             if ("streamphone".equals(uri.getScheme())) {
-                built = "http://" + uri.getQueryParameter("h") + "/#pair=" + uri.getQueryParameter("c");
+                String scheme = "1".equals(uri.getQueryParameter("tls")) ? "https" : "http";
+                String fp = uri.getQueryParameter("fp");
+                String fpPart = (fp != null && fp.length() == 64) ? "&fp=" + fp : "";
+                built = scheme + "://" + uri.getQueryParameter("h") + "/#pair=" + uri.getQueryParameter("c") + fpPart;
             } else {
                 built = uri.toString();
             }
@@ -751,10 +793,12 @@ public class MainActivity extends Activity {
                 .setView(form)
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.connect, (dialog, which) -> {
-                    String host = address.getText().toString().trim().replaceFirst("^https?://", "").replaceFirst("/.*$", "");
+                    String rawAddr = address.getText().toString().trim();
+                    String scheme = rawAddr.startsWith("https://") ? "https" : "http";
+                    String host = rawAddr.replaceFirst("^https?://", "").replaceFirst("/.*$", "");
                     if (!host.contains(":")) host += ":" + PORT;
                     String typed = code.getText().toString().trim().toUpperCase(Locale.ROOT);
-                    if (!pair("http://" + host + "/#pair=" + typed)) {
+                    if (!pair(scheme + "://" + host + "/#pair=" + typed)) {
                         Toast.makeText(this, R.string.bad_address, Toast.LENGTH_LONG).show();
                     }
                 })
@@ -804,7 +848,7 @@ public class MainActivity extends Activity {
             findComputer();
         }));
         forget = button(R.string.forget, 0xFF2C2C2E, v -> {
-            prefs.edit().remove(KEY_WIFI).apply();
+            prefs.edit().remove(KEY_WIFI).remove(KEY_TLS_FP).apply();
             findComputer();
         });
         row.addView(forget);

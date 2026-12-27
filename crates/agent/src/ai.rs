@@ -46,6 +46,9 @@ struct Session {
     source: String,
     /// Name of the folder the session works in.
     project: String,
+    /// Full working directory path, if reported by the tool.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    cwd: String,
     title: String,
     status: Status,
     /// What it is doing or asking, in a line.
@@ -180,6 +183,7 @@ impl Ai {
                     id: id.clone(),
                     source: source.clone(),
                     project: String::new(),
+                    cwd: String::new(),
                     title: String::new(),
                     status: Status::Idle,
                     detail: String::new(),
@@ -188,6 +192,9 @@ impl Ai {
                 });
                 if !project.is_empty() {
                     session.project = project;
+                }
+                if !cwd.is_empty() {
+                    session.cwd = cwd.clone();
                 }
                 if !text("session_title").is_empty() {
                     session.title = shorten(text("session_title"), 80);
@@ -323,17 +330,67 @@ impl Ai {
         self.hook(app, &text("source"), Value::Object(event)).await;
     }
 
-    /// The phone's answer to a permission question.
+    /// Handles AI session actions from the phone (permission answer, focus window, dismiss).
     pub fn handle(&self, app: &App, action: &Action) -> Option<Result<(), String>> {
-        let Action::AiDecide { request, allow } = action else { return None };
-        if app.config.read().unwrap().ai_wait().is_none() {
-            return Some(Err("answering from the phone is turned off in the config".to_owned()));
+        match action {
+            Action::AiDecide { request, allow } => {
+                if app.config.read().unwrap().ai_wait().is_none() {
+                    return Some(Err("answering from the phone is turned off in the config".to_owned()));
+                }
+                let answer = self.inner.lock().unwrap().answers.remove(request);
+                Some(match answer {
+                    Some(tx) => tx.send(*allow).map_err(|_| "the question is no longer open".to_owned()),
+                    None => Err("the question is no longer open".to_owned()),
+                })
+            }
+            Action::AiDismiss { id } => {
+                let removed = {
+                    let mut inner = self.inner.lock().unwrap();
+                    let old = inner.sessions.remove(id);
+                    if let Some(ref s) = old {
+                        if let Some(ref req) = s.request {
+                            inner.answers.remove(&req.id);
+                        }
+                    }
+                    old.is_some()
+                };
+                if removed {
+                    self.publish(app);
+                    Some(Ok(()))
+                } else {
+                    Some(Err("session not found".to_owned()))
+                }
+            }
+            Action::AiFocus { id } => {
+                let target_info = {
+                    let inner = self.inner.lock().unwrap();
+                    inner.sessions.get(id).map(|s| (s.source.clone(), s.project.clone()))
+                };
+                let Some((source, project)) = target_info else {
+                    return Some(Err("session not found".to_owned()));
+                };
+                // Try focusing the IDE or terminal associated with the AI session.
+                let mut candidates: Vec<&str> = Vec::new();
+                match source.as_str() {
+                    "cursor" => candidates.extend(["Cursor", "Code"]),
+                    "copilot" | "vscode" => candidates.extend(["Code", "WindowsTerminal"]),
+                    "claude" => candidates.extend(["Claude", "Code", "WindowsTerminal", "Cursor"]),
+                    "gemini" => candidates.extend(["Antigravity", "Code", "WindowsTerminal"]),
+                    "codex" | "aider" | "opencode" => candidates.extend(["WindowsTerminal", "Code", "Cursor"]),
+                    _ => candidates.extend(["Code", "WindowsTerminal", "Cursor"]),
+                }
+                if !project.is_empty() && crate::platform::app_switch(&project).is_ok() {
+                    return Some(Ok(()));
+                }
+                for candidate in candidates {
+                    if crate::platform::app_switch(candidate).is_ok() {
+                        return Some(Ok(()));
+                    }
+                }
+                Some(Err(format!("could not find an open window for {source}")))
+            }
+            _ => None,
         }
-        let answer = self.inner.lock().unwrap().answers.remove(request);
-        Some(match answer {
-            Some(tx) => tx.send(*allow).map_err(|_| "the question is no longer open".to_owned()),
-            None => Err("the question is no longer open".to_owned()),
-        })
     }
 }
 

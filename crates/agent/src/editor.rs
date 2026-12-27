@@ -28,6 +28,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/hook", post(hook))
         .route("/api/event", post(event))
         .route("/api/notify", post(push_notify))
+        .route("/api/onair", post(set_onair))
         .route("/api/info", get(info))
         .route("/api/apps", get(discovered_apps))
         .route("/api/pairing", get(pairing_info).post(pairing_renew))
@@ -138,6 +139,26 @@ async fn push_notify(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Re
     };
     app.hub.publish(crate::providers::SYSTEM_NOTIFY, &payload);
     app.notifications.push_manual(&app, title, msg, ts);
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Toggles or sets the manual ON AIR indicator (`POST /api/onair`).
+/// Accepts `{ "active": true, "label": "RECORDING" }` (or toggles when `active` is omitted).
+async fn set_onair(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
+    {
+        let mut oa = app.onair.lock().unwrap();
+        match body.get("active").and_then(Value::as_bool) {
+            Some(v) => oa.active = v,
+            None => oa.active = !oa.active,
+        }
+        if let Some(label) = body.get("label").and_then(Value::as_str) {
+            let trimmed = label.trim();
+            if !trimmed.is_empty() {
+                oa.label = trimmed.chars().take(32).collect();
+            }
+        }
+    }
+    app.kick.notify_waiters();
     StatusCode::NO_CONTENT.into_response()
 }
 

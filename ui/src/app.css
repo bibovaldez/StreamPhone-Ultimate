@@ -33,11 +33,11 @@ body,
   margin: 0;
 }
 
-/* The dashboard is a landscape layout. A phone held upright (or with rotation
-   locked) gets it turned sideways, so it reads correctly once the phone lies on
-   its side. All sizes use vmin, which is the short edge in both cases. */
+/* Native portrait mode is supported by default ('auto' / 'portrait').
+   Only force the legacy 90-degree sideways rotation when the user explicitly
+   locks orientation to 'landscape' while holding the phone upright. */
 @media (orientation: portrait) {
-  #app {
+  html[data-orientation='landscape'] #app {
     position: fixed;
     top: 0;
     left: 0;

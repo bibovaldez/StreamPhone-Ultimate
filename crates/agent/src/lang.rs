@@ -15,7 +15,11 @@ pub const LANGUAGES: [&str; 7] = ["en", "cs", "sk", "de", "pl", "es", "fr"];
 /// Names in the built-in config (English) and their translations: cs, sk, de, pl, es, fr.
 const NAMES: &[(&str, [&str; 6])] = &[
     ("Home", ["Domů", "Domov", "Start", "Start", "Inicio", "Accueil"]),
+    ("Portrait", ["Na výšku", "Na výšku", "Hochformat", "Pionowo", "Vertical", "Portrait"]),
     ("Overview", ["Přehled", "Prehľad", "Übersicht", "Przegląd", "Resumen", "Aperçu"]),
+    ("Visualizer & SFX", ["Vizualizér a SFX", "Vizualizér a SFX", "Visualizer & SFX", "Wizualizator i SFX", "Visualizador y SFX", "Visualiseur et SFX"]),
+    ("AI & Processes", ["AI a procesy", "AI a procesy", "KI & Prozesse", "AI i procesy", "IA y procesos", "IA et processus"]),
+    ("Quick Controls", ["Rychlé ovládání", "Rýchle ovládanie", "Schnellsteuerung", "Szybkie sterowanie", "Controles rápidos", "Contrôles rapides"]),
     ("Notifications", ["Oznámení", "Oznámenia", "Benachrichtigungen", "Powiadomienia", "Notificaciones", "Notifications"]),
     ("Work", ["Práce", "Práca", "Arbeit", "Praca", "Trabajo", "Travail"]),
     ("Deck", ["Deck", "Deck", "Deck", "Deck", "Deck", "Deck"]),

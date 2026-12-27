@@ -3,6 +3,7 @@
     BellOff,
     Bluetooth,
     BluetoothOff,
+    Loader2,
     Lock,
     Mic,
     MicOff,
@@ -26,12 +27,17 @@
   const compact = $derived(h <= 3.5);
 
   let confirmSleep = $state(false);
+  let loadingDo = $state<string | null>(null);
   let errorMsg = $state<string | null>(null);
   let errorTimer: ReturnType<typeof setTimeout> | undefined;
 
   async function runAction(action: Action) {
+    if (loadingDo === action.do) return;
     buzz();
-    const res = await conn.action(action);
+    loadingDo = action.do;
+    const minSpin = new Promise((r) => setTimeout(r, 240));
+    const [res] = await Promise.all([conn.action(action), minSpin]);
+    if (loadingDo === action.do) loadingDo = null;
     if (!res.ok && res.error) {
       errorMsg = res.error;
       clearTimeout(errorTimer);
@@ -99,7 +105,9 @@
       onclick={() => runAction({ do: 'system.wifi_toggle' })}
     >
       <div class="t-ico">
-        {#if controls?.wifiEnabled === false}
+        {#if loadingDo === 'system.wifi_toggle'}
+          <Loader2 size="3.1vmin" class="spin" />
+        {:else if controls?.wifiEnabled === false}
           <WifiOff size="3.1vmin" />
         {:else}
           <Wifi size="3.1vmin" />
@@ -127,7 +135,9 @@
       onclick={() => runAction({ do: 'system.bluetooth_toggle' })}
     >
       <div class="t-ico">
-        {#if controls?.bluetoothEnabled === false}
+        {#if loadingDo === 'system.bluetooth_toggle'}
+          <Loader2 size="3.1vmin" class="spin" />
+        {:else if controls?.bluetoothEnabled === false}
           <BluetoothOff size="3.1vmin" />
         {:else}
           <Bluetooth size="3.1vmin" />
@@ -154,7 +164,11 @@
       onclick={() => runAction({ do: 'system.dnd_toggle' })}
     >
       <div class="t-ico">
-        <BellOff size="3.1vmin" />
+        {#if loadingDo === 'system.dnd_toggle'}
+          <Loader2 size="3.1vmin" class="spin" />
+        {:else}
+          <BellOff size="3.1vmin" />
+        {/if}
       </div>
       <div class="t-name">{t('Nerušit')}</div>
       <div class="t-state">
@@ -176,7 +190,9 @@
       onclick={() => runAction({ do: 'audio.mute_toggle' })}
     >
       <div class="t-ico">
-        {#if controls?.audioMuted}
+        {#if loadingDo === 'audio.mute_toggle'}
+          <Loader2 size="3.1vmin" class="spin" />
+        {:else if controls?.audioMuted}
           <VolumeX size="3.1vmin" />
         {:else}
           <Volume2 size="3.1vmin" />
@@ -203,7 +219,9 @@
       onclick={() => runAction({ do: 'audio.mic_mute_toggle' })}
     >
       <div class="t-ico">
-        {#if controls?.micMuted}
+        {#if loadingDo === 'audio.mic_mute_toggle'}
+          <Loader2 size="3.1vmin" class="spin" />
+        {:else if controls?.micMuted}
           <MicOff size="3.1vmin" />
         {:else}
           <Mic size="3.1vmin" />
@@ -226,7 +244,11 @@
     <!-- Lock PC -->
     <button class="tile action" onclick={() => runAction({ do: 'system.lock' })}>
       <div class="t-ico">
-        <Lock size="3.1vmin" />
+        {#if loadingDo === 'system.lock'}
+          <Loader2 size="3.1vmin" class="spin" />
+        {:else}
+          <Lock size="3.1vmin" />
+        {/if}
       </div>
       <div class="t-name">{t('Zamknout PC')}</div>
       <div class="t-state">Win+L</div>
@@ -422,6 +444,14 @@
     color: var(--dim);
     margin-bottom: 0.45vmin;
     flex: none;
+  }
+  .t-ico :global(.spin) {
+    animation: spin 0.72s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
   .compact .t-ico {
     margin-bottom: 0.2vmin;

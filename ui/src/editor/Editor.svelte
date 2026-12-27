@@ -455,6 +455,8 @@
     processes: t('Procesy'),
     calendar: t('Kalendář'),
     ai: t('AI relace'),
+    'ai-quota': 'AI Quota (Claude)',
+    onair: 'ON AIR Sign',
     models: t('Lokální modely'),
     discord: 'Discord',
   };
@@ -483,6 +485,8 @@
     processes: 'activity',
     calendar: 'calendar-days',
     ai: 'bot',
+    'ai-quota': 'sparkles',
+    onair: 'radio',
     models: 'brain-circuit',
     discord: 'discord',
   };
@@ -511,6 +515,8 @@
     processes: [4, 4],
     calendar: [4, 4],
     ai: [5, 4],
+    'ai-quota': [4, 2],
+    onair: [4, 3],
     models: [4, 4],
     discord: [4, 6],
   };
@@ -702,11 +708,15 @@
   let pageIndex = $state(0);
   let selectedId = $state<string | null>(null);
   let frame = $state<HTMLIFrameElement>();
+  let previewMode = $state<'auto' | 'landscape' | 'portrait'>('auto');
   let phoneW = $state(0);
   let phoneH = $state(0);
 
   const page = $derived(cfg?.pages[Math.min(pageIndex, cfg.pages.length - 1)]);
   const g = $derived(gridOf(page?.grid));
+  const previewPortrait = $derived(
+    previewMode === 'portrait' || (previewMode === 'auto' && g.rows > g.cols),
+  );
 
   /** Switches the page to another grid; the widgets keep their place on the screen. */
   function setGrid(name: string) {
@@ -720,6 +730,8 @@
     '12x6': t('12 × 6 (výchozí)'),
     '18x9': '18 × 9',
     '24x12': t('24 × 12 (nejjemnější)'),
+    '6x12': '6 × 12 (Portrait)',
+    '4x8': '4 × 8 (Portrait)',
   };
   const widget = $derived(page?.widgets.find((w) => w.id === selectedId));
 
@@ -1162,10 +1174,37 @@
               {/each}
             </select>
           </label>
+          <label class="row">
+            <span>Orientation</span>
+            <select
+              value={cfg.orientation ?? 'auto'}
+              onchange={(e) => {
+                const v = str(e) as 'auto' | 'portrait' | 'landscape';
+                cfg!.orientation = v;
+              }}
+            >
+              <option value="auto">Auto (Portrait & Landscape)</option>
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape (Locked)</option>
+            </select>
+          </label>
+          <label class="row">
+            <span>NookDeck Top Bar</span>
+            <input
+              type="checkbox"
+              checked={cfg.statusBar === true}
+              onchange={(e) => {
+                cfg!.statusBar = on(e);
+              }}
+            />
+          </label>
           <div class="actions">
             <button class="btn" onclick={() => movePage(-1)} disabled={pageIndex === 0}>{t('← Dřív')}</button>
             <button class="btn" onclick={() => movePage(1)} disabled={pageIndex >= cfg.pages.length - 1}>{t('Později →')}</button>
             <button class="btn danger" onclick={removePage} disabled={cfg.pages.length < 2}>{t('Smazat stránku')}</button>
+          </div>
+          <div class="actions">
+            <button class="btn danger" style="width:100%" onclick={reset}>Reset All Pages to Default Layout</button>
           </div>
 
           <h3>{t('Přidat widget')}</h3>
@@ -2206,12 +2245,24 @@
             }}>+</button
           >
         </div>
-        <span class="state {status}"><i></i>{status === 'saving' ? t('Ukládám…') : status === 'error' ? t('Chyba') : t('Uloženo')}</span>
+        <div class="bar-right">
+          <div class="orient-seg" title="Preview Orientation">
+            <button
+              class:on={!previewPortrait}
+              onclick={() => (previewMode = 'landscape')}
+            >Landscape</button>
+            <button
+              class:on={previewPortrait}
+              onclick={() => (previewMode = 'portrait')}
+            >Portrait</button>
+          </div>
+          <span class="state {status}"><i></i>{status === 'saving' ? t('Ukládám…') : status === 'error' ? t('Chyba') : t('Uloženo')}</span>
+        </div>
       </div>
       <div class="stage">
-        <div class="phone" bind:clientWidth={phoneW} bind:clientHeight={phoneH}>
+        <div class="phone" class:portrait={previewPortrait} bind:clientWidth={phoneW} bind:clientHeight={phoneH}>
           <iframe title={t('Náhled telefonu')} src={previewUrl} bind:this={frame} onload={showPage}></iframe>
-          {#if tab === 'layout' && page && phoneH}
+          {#if tab === 'layout' && page && phoneH && !(previewPortrait && g.rows <= g.cols)}
             <Layout
               {page}
               cols={g.cols}
@@ -3340,6 +3391,29 @@
     justify-content: center;
     padding: 8px 34px 40px;
   }
+  .bar-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .orient-seg {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .orient-seg button {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--dim);
+  }
+  .orient-seg button.on {
+    background: var(--accent);
+    color: #000;
+  }
   .phone {
     width: min(100%, 900px);
     /* The frame keeps a phone's proportions (19.5 : 9, lying on its side). */
@@ -3353,6 +3427,12 @@
       0 0 0 11px rgba(255, 255, 255, 0.1),
       0 34px 80px rgba(0, 0, 0, 0.65);
     overflow: hidden;
+    transition: width 0.25s ease, height 0.25s ease;
+  }
+  .phone.portrait {
+    width: 312px;
+    height: min(675px, calc(100vh - 170px));
+    padding-top: 0;
   }
   .phone.waiting {
     animation: pulse 1.4s ease-in-out infinite;

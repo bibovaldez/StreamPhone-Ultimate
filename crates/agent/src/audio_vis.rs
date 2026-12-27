@@ -64,9 +64,17 @@ fn analyze_pcm(samples: &[f32], sample_rate: f32) -> AudioSpectrum {
 
     // Logarithmic center frequencies from 55 Hz to 14,000 Hz.
     let f_min = 55.0f32;
-    let f_max = (sample_rate * 0.44).min(14_000.0).max(2000.0);
+    let f_max = (sample_rate * 0.44).clamp(2000.0, 14_000.0);
     let mut bars = Vec::with_capacity(BANDS);
     let n_f = n as f32;
+
+    // Pre-apply Hann window once instead of recomputing cos() inside every frequency band.
+    let two_pi_over_n = 2.0 * std::f32::consts::PI / n_f;
+    let windowed: Vec<f32> = slice
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| x * (0.5 * (1.0 - (two_pi_over_n * i as f32).cos())))
+        .collect();
 
     for b in 0..BANDS {
         let ratio = b as f32 / (BANDS - 1) as f32;
@@ -78,9 +86,8 @@ fn analyze_pcm(samples: &[f32], sample_rate: f32) -> AudioSpectrum {
         let mut s2 = 0.0f32;
 
         // Hann-windowed Goertzel filter.
-        for (i, &x) in slice.iter().enumerate() {
-            let w = 0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / n_f).cos());
-            s0 = x * w + coeff * s1 - s2;
+        for &xw in &windowed {
+            s0 = xw + coeff * s1 - s2;
             s2 = s1;
             s1 = s0;
         }
@@ -105,10 +112,22 @@ fn run_capture_loop(app: &App) {
         eMultimedia, eRender, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator, MMDeviceEnumerator,
         AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, WAVEFORMATEX,
     };
-    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
+    };
+
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
 
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _com_guard = ComGuard(hr.is_ok());
 
         let Ok(enumerator): Result<IMMDeviceEnumerator, _> = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) else {
             return;
@@ -155,12 +174,18 @@ fn run_capture_loop(app: &App) {
         let mut ring: Vec<f32> = Vec::with_capacity(2048);
         let mut idle_ticks = 0u32;
 
-        while app.hub.has_subscribers(AUDIO_SPECTRUM) {
+        'capture: while app.hub.has_subscribers(AUDIO_SPECTRUM) {
             std::thread::sleep(Duration::from_millis(45));
             let mut got_audio = false;
 
             loop {
-                let Ok(packet_frames) = capture.GetNextPacketSize() else { break };
+                let packet_frames = match capture.GetNextPacketSize() {
+                    Ok(n) => n,
+                    Err(_) => {
+                        // Default audio device switched or invalidated: exit so outer loop re-acquires it.
+                        break 'capture;
+                    }
+                };
                 if packet_frames == 0 {
                     break;
                 }
@@ -168,7 +193,7 @@ fn run_capture_loop(app: &App) {
                 let mut num_frames = 0u32;
                 let mut flags = 0u32;
                 if capture.GetBuffer(&mut data_ptr, &mut num_frames, &mut flags, None, None).is_err() {
-                    break;
+                    break 'capture;
                 }
 
                 let frames = num_frames as usize;

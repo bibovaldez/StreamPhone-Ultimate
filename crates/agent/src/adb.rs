@@ -152,7 +152,8 @@ pub async fn run(app: Arc<App>) {
         devices.sort();
         app.hub.publish(DEVICES, &devices);
 
-        sleep(Duration::from_secs(3)).await;
+        let delay = if linked.is_empty() { 6 } else { 3 };
+        sleep(Duration::from_secs(delay)).await;
     }
 }
 

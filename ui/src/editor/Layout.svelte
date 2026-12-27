@@ -32,8 +32,8 @@
   } = $props();
 
 
-  // Same numbers as `.page` in Page.svelte.
-  const unit = $derived(height / 100);
+  // Same numbers as `.page` in Page.svelte (`vmin` = 1% of the shorter edge).
+  const unit = $derived(Math.min(width, height) / 100);
   const side = $derived(2.5 * unit);
   const bottom = $derived(4.5 * unit);
   const space = $derived(gap * unit);

@@ -14,6 +14,7 @@ export interface AlertItem {
 
 interface AlertPrefs {
   soundEnabled: boolean;
+  metricsAlertsEnabled: boolean;
   tone: ToneKind;
   volume: number;
   vibrate: boolean;
@@ -28,6 +29,7 @@ const PREFS_KEY = 'streamphone.alerts.v1';
 
 const DEFAULT_PREFS: AlertPrefs = {
   soundEnabled: true,
+  metricsAlertsEnabled: true,
   tone: 'chime',
   volume: 0.75,
   vibrate: true,
@@ -55,6 +57,7 @@ class AlertEngine {
   private nextId = 1;
   private cooldowns = new Map<string, number>();
   private ctx: AudioContext | null = null;
+  private activeOscs = new Set<OscillatorNode>();
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -83,8 +86,26 @@ class AlertEngine {
     return this.ctx;
   }
 
+  stopTone() {
+    for (const osc of this.activeOscs) {
+      try {
+        osc.stop();
+        osc.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.activeOscs.clear();
+  }
+
   updatePrefs(patch: Partial<AlertPrefs>) {
     this.prefs = { ...this.prefs, ...patch };
+    if (patch.soundEnabled === false || patch.metricsAlertsEnabled === false) {
+      this.stopTone();
+    }
+    if (patch.metricsAlertsEnabled === false) {
+      this.toasts = this.toasts.filter((t) => t.source !== 'CPU/GPU/RAM/Net');
+    }
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(this.prefs));
     } catch {
@@ -109,6 +130,8 @@ class AlertEngine {
       gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
+      this.activeOscs.add(osc);
+      osc.onended = () => this.activeOscs.delete(osc);
       osc.start(now + start);
       osc.stop(now + start + dur + 0.02);
     };
@@ -172,7 +195,7 @@ class AlertEngine {
     if (!opts.silent && this.prefs.soundEnabled) {
       this.playTone(opts.tone);
     }
-    if (this.prefs.vibrate) {
+    if (!opts.silent && this.prefs.vibrate) {
       buzz(opts.level === 'bad' ? 50 : 22);
     }
 

@@ -41,6 +41,10 @@ const CLIP =
   ].join('');
 
 export function keepAwake(): () => void {
+  // The Android APK already holds FLAG_KEEP_SCREEN_ON natively; skip the hidden video fallback.
+  if (typeof navigator !== 'undefined' && /StreamPhoneApp\//.test(navigator.userAgent)) {
+    return () => {};
+  }
   let lock: any = null;
   let dead = false;
   let video: HTMLVideoElement | null = null;

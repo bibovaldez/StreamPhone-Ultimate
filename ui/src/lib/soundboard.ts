@@ -36,6 +36,15 @@ export const DEFAULT_SOUND_PADS: SoundPad[] = [
 
 let audioCtx: AudioContext | null = null;
 const activeAudios = new Set<HTMLAudioElement>();
+const padStoppers = new Map<string, () => void>();
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && audioCtx && audioCtx.state === 'running') {
+      audioCtx.suspend().catch(() => {});
+    }
+  });
+}
 
 function ensureAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -54,7 +63,23 @@ function ensureAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+export function stopLocalPad(padId: string) {
+  const stop = padStoppers.get(padId);
+  if (stop) {
+    padStoppers.delete(padId);
+    stop();
+  }
+}
+
 export function stopLocalSounds() {
+  for (const stop of padStoppers.values()) {
+    try {
+      stop();
+    } catch {
+      /* ignore */
+    }
+  }
+  padStoppers.clear();
   for (const el of activeAudios) {
     try {
       el.pause();
@@ -66,35 +91,85 @@ export function stopLocalSounds() {
   activeAudios.clear();
 }
 
-export function playLocalUrl(src: string, volume = 0.85): HTMLAudioElement | null {
-  if (typeof Audio === 'undefined') return null;
+export function playLocalUrl(src: string, volume = 0.85, onEnd?: () => void): HTMLAudioElement | null {
+  if (typeof Audio === 'undefined') {
+    onEnd?.();
+    return null;
+  }
   const el = new Audio(src);
   el.volume = Math.max(0, Math.min(1, volume));
   activeAudios.add(el);
-  const cleanup = () => activeAudios.delete(el);
+  let finished = false;
+  const cleanup = () => {
+    if (finished) return;
+    finished = true;
+    activeAudios.delete(el);
+    try {
+      el.removeAttribute('src');
+      el.load();
+    } catch {
+      /* ignore */
+    }
+    onEnd?.();
+  };
   el.addEventListener('ended', cleanup, { once: true });
   el.addEventListener('error', cleanup, { once: true });
   el.play().catch(cleanup);
   return el;
 }
 
-export function playLocalPad(pad: SoundPad, volume = 0.85) {
+export function playLocalPad(pad: SoundPad, volume = 0.85, onEnd?: () => void): () => void {
+  stopLocalPad(pad.id);
+  let stopped = false;
+  const finish = () => {
+    if (stopped) return;
+    stopped = true;
+    if (padStoppers.get(pad.id) === stop) padStoppers.delete(pad.id);
+    onEnd?.();
+  };
+
+  let el: HTMLAudioElement | null = null;
+  let synthTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const stop = () => {
+    if (synthTimer) {
+      clearTimeout(synthTimer);
+      synthTimer = null;
+    }
+    if (el) {
+      try {
+        el.pause();
+        el.currentTime = 0;
+      } catch {
+        /* ignore */
+      }
+      activeAudios.delete(el);
+      el = null;
+    }
+    finish();
+  };
+
+  padStoppers.set(pad.id, stop);
+
   if (pad.file) {
     const src = pad.file.startsWith('sfx/') ? `/${pad.file}` : assetUrl(pad.file);
-    playLocalUrl(src, volume);
-    return;
+    el = playLocalUrl(src, volume, finish);
+    return stop;
   }
   if (pad.url) {
-    playLocalUrl(pad.url, volume);
-    return;
+    el = playLocalUrl(pad.url, volume, finish);
+    return stop;
   }
-  playSynthPreset(pad.preset || 'ding', volume);
+
+  const durMs = playSynthPreset(pad.preset || 'ding', volume);
+  synthTimer = setTimeout(finish, durMs);
+  return stop;
 }
 
-/** Synthesize crisp instant SFX directly in the browser/WebView with zero latency. */
-export function playSynthPreset(preset: string, volume = 0.85) {
+/** Synthesize crisp instant SFX directly in the browser/WebView with zero latency. Returns approx duration in ms. */
+export function playSynthPreset(preset: string, volume = 0.85): number {
   const ctx = ensureAudioContext();
-  if (!ctx) return;
+  if (!ctx) return 500;
   const vol = Math.max(0.05, Math.min(1, volume));
   const now = ctx.currentTime;
 
@@ -296,7 +371,8 @@ export function playSynthPreset(preset: string, volume = 0.85) {
         osc.start(now + i * 0.05);
         osc.stop(now + 0.58);
       });
-      break;
+      return 620;
     }
   }
+  return preset === 'sad-trombone' ? 1850 : preset === 'drumroll' || preset === 'applause' ? 1350 : 1050;
 }

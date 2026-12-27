@@ -1,8 +1,8 @@
-// The grid a page lays its widgets on. 12 × 6 is the original; the finer ones
-// give more, smaller places, e.g. for many small keys or tight layouts.
+// The grid a page lays its widgets on. 12 × 6 is the original landscape grid;
+// 6 × 12 and 4 × 8 are native portrait grids.
 
-export type GridName = '12x6' | '18x9' | '24x12';
-export const grids: GridName[] = ['12x6', '18x9', '24x12'];
+export type GridName = '12x6' | '18x9' | '24x12' | '6x12' | '4x8';
+export const grids: GridName[] = ['12x6', '18x9', '24x12', '6x12', '4x8'];
 
 export interface Grid {
   cols: number;
@@ -12,6 +12,11 @@ export interface Grid {
 export function gridOf(name: string | undefined): Grid {
   const [cols, rows] = (grids.includes(name as GridName) ? (name as string) : '12x6').split('x').map(Number);
   return { cols, rows };
+}
+
+export function isPortraitGrid(name: string | undefined): boolean {
+  const g = gridOf(name);
+  return g.rows > g.cols;
 }
 
 /** Moves widgets from one grid to another, keeping their place and size on the screen. */

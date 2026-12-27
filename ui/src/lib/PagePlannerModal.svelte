@@ -14,7 +14,7 @@
   import { palette } from './theme';
   import type { DeckButton, PageDef, WidgetDef } from './types';
 
-  type GridName = '12x6' | '18x9' | '24x12';
+  import type { GridName } from './grid';
   type PlannerTab = 'all' | 'dashboards' | 'media-controls' | 'work-dev' | 'grids' | 'blank';
 
   const FALLBACK_EN: Record<string, string> = {

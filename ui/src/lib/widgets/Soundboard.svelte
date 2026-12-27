@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { Download, Globe, Play, Plus, Search, Square, Trash2, Volume2, X } from '@lucide/svelte';
+  import { Download, Globe, Loader2, Play, Plus, Search, Square, Trash2, Volume2, X } from '@lucide/svelte';
   import { buzz, conn } from '../conn.svelte';
   import {
     DEFAULT_SOUND_PADS,
     playLocalPad,
     playLocalUrl,
+    stopLocalPad,
     stopLocalSounds,
     type MyInstantItem,
     type SoundOutput,
@@ -31,25 +32,71 @@
 
   let output = $state<SoundOutput>('both');
   let volume = $state(0.85);
-  let activeId = $state<string | null>(null);
-  let activeTimer: ReturnType<typeof setTimeout> | null = null;
+  let playingIds = $state<string[]>([]);
+  const pcTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  const hasPlaying = $derived(playingIds.length > 0);
+  const isPlaying = (id: string) => playingIds.includes(id);
+
+  function markPlaying(id: string) {
+    if (!playingIds.includes(id)) playingIds = [...playingIds, id];
+  }
+
+  function clearPlaying(id: string) {
+    const t = pcTimers.get(id);
+    if (t) {
+      clearTimeout(t);
+      pcTimers.delete(id);
+    }
+    if (playingIds.includes(id)) playingIds = playingIds.filter((x) => x !== id);
+  }
+
+  function saveSbPrefs() {
+    try {
+      localStorage.setItem(`streamphone.sb.${def.id}`, JSON.stringify({ output, volume }));
+    } catch {
+      /* ignore */
+    }
+  }
 
   $effect(() => {
+    try {
+      const raw = localStorage.getItem(`streamphone.sb.${def.id}`);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p.output === 'pc' || p.output === 'phone' || p.output === 'both') output = p.output;
+        if (typeof p.volume === 'number') volume = Math.max(0.1, Math.min(1, p.volume));
+        return;
+      }
+    } catch {
+      /* ignore */
+    }
     const cfgOut = def.config?.output;
     if (cfgOut === 'pc' || cfgOut === 'phone' || cfgOut === 'both') output = cfgOut;
     if (typeof def.config?.volume === 'number') volume = Math.max(0.1, Math.min(1, def.config.volume));
   });
 
+  $effect(() => () => {
+    for (const t of pcTimers.values()) clearTimeout(t);
+    pcTimers.clear();
+  });
+
   function triggerPad(pad: SoundPad) {
     buzz();
-    activeId = pad.id;
-    if (activeTimer) clearTimeout(activeTimer);
-    activeTimer = setTimeout(() => {
-      if (activeId === pad.id) activeId = null;
-    }, 650);
+    // Clicking a currently playing pad stops it and restores its normal icon.
+    if (isPlaying(pad.id)) {
+      stopLocalPad(pad.id);
+      clearPlaying(pad.id);
+      if (output === 'pc' || output === 'both') {
+        conn.action({ do: 'sound.stop' });
+      }
+      return;
+    }
+
+    markPlaying(pad.id);
 
     if (output === 'phone' || output === 'both') {
-      playLocalPad(pad, volume);
+      playLocalPad(pad, volume, () => clearPlaying(pad.id));
     }
     if (output === 'pc' || output === 'both') {
       conn.action({
@@ -57,12 +104,22 @@
         ...(pad.file ? { file: pad.file } : { preset: pad.preset || 'ding' }),
         volume,
       });
+      if (output === 'pc') {
+        const existing = pcTimers.get(pad.id);
+        if (existing) clearTimeout(existing);
+        pcTimers.set(
+          pad.id,
+          setTimeout(() => clearPlaying(pad.id), 3200),
+        );
+      }
     }
   }
 
   function stopAll() {
-    buzz();
-    activeId = null;
+    buzz(20);
+    for (const t of pcTimers.values()) clearTimeout(t);
+    pcTimers.clear();
+    playingIds = [];
     stopLocalSounds();
     conn.action({ do: 'sound.stop' });
   }
@@ -173,9 +230,9 @@
     <span class="label">Soundboard</span>
     <div class="sb-tools">
       <div class="seg" role="group" aria-label="Sound output">
-        <button class:on={output === 'pc'} onclick={() => (output = 'pc')}>PC</button>
-        <button class:on={output === 'phone'} onclick={() => (output = 'phone')}>Phone</button>
-        <button class:on={output === 'both'} onclick={() => (output = 'both')}>Both</button>
+        <button class:on={output === 'pc'} onclick={() => { output = 'pc'; saveSbPrefs(); }}>PC</button>
+        <button class:on={output === 'phone'} onclick={() => { output = 'phone'; saveSbPrefs(); }}>Phone</button>
+        <button class:on={output === 'both'} onclick={() => { output = 'both'; saveSbPrefs(); }}>Both</button>
       </div>
       <button class="tool-btn add" onclick={openBrowser} title="Browse & download from MyInstants">
         <Plus size="2.2vmin" /> MyInstants
@@ -183,17 +240,15 @@
       <button class="tool-btn" class:on={editPads} onclick={() => (editPads = !editPads)} title="Remove pads">
         <Trash2 size="2.1vmin" />
       </button>
-      <button class="tool-btn stop" onclick={stopAll} title="Stop all sounds">
-        <Square size="2vmin" fill="currentColor" />
-      </button>
     </div>
   </div>
 
   <div class="pad-grid" style="grid-template-columns:repeat({cols},minmax(0,1fr))">
     {#each pads as pad (pad.id)}
+      {@const playing = isPlaying(pad.id)}
       <div
         class="pad"
-        class:playing={activeId === pad.id}
+        class:playing
         style="--pad:{pad.color}"
         role="button"
         tabindex="0"
@@ -210,26 +265,46 @@
             <X size="2vmin" />
           </button>
         {/if}
-        <span class="pad-ico" aria-hidden="true">{pad.emoji || '🔊'}</span>
-        <span class="pad-lbl">{pad.label}</span>
-        {#if pad.file}
+        <span class="pad-ico" aria-hidden="true">
+          {#if playing}
+            <span class="pad-stop-ico">
+              <Square size="3.1vmin" fill="currentColor" />
+            </span>
+          {:else}
+            {pad.emoji || '🔊'}
+          {/if}
+        </span>
+        <span class="pad-lbl">{playing ? 'Tap to Stop' : pad.label}</span>
+        {#if playing}
+          <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        {:else if pad.file}
           <span class="pad-tag">MP3</span>
         {/if}
       </div>
     {/each}
   </div>
 
-  <div class="sb-foot">
-    <Volume2 size="2.6vmin" />
-    <input
-      type="range"
-      min="10"
-      max="100"
-      value={Math.round(volume * 100)}
-      aria-label="Soundboard volume"
-      oninput={(e) => (volume = Number((e.currentTarget as HTMLInputElement).value) / 100)}
-    />
-    <span class="vol-pct">{Math.round(volume * 100)}%</span>
+  <div class="sb-bottom">
+    <button class="stop-bar" class:active={hasPlaying} onclick={stopAll} title="Stop all sounds">
+      <Square size="2.2vmin" fill="currentColor" />
+      <span>{hasPlaying ? 'Stop Playing' : 'Stop All'}</span>
+    </button>
+
+    <div class="sb-foot">
+      <Volume2 size="2.5vmin" />
+      <input
+        type="range"
+        min="10"
+        max="100"
+        value={Math.round(volume * 100)}
+        aria-label="Soundboard volume"
+        oninput={(e) => {
+          volume = Number((e.currentTarget as HTMLInputElement).value) / 100;
+          saveSbPrefs();
+        }}
+      />
+      <span class="vol-pct">{Math.round(volume * 100)}%</span>
+    </div>
   </div>
 </div>
 
@@ -332,7 +407,11 @@
                 title="Download to PC & add pad"
                 onclick={() => importAndAdd(item.mp3Url, item.title, item.color)}
               >
-                {importingUrl === item.mp3Url ? '…' : '+ Add'}
+                {#if importingUrl === item.mp3Url}
+                  <Loader2 size="2vmin" class="spin" />
+                {:else}
+                  + Add
+                {/if}
               </button>
             </div>
           {/each}
@@ -405,11 +484,6 @@
     background: var(--warn);
     color: #000;
   }
-  .tool-btn.stop {
-    background: rgba(255, 69, 58, 0.2);
-    border-color: rgba(255, 69, 58, 0.48);
-    color: var(--bad);
-  }
   .pad-grid {
     flex: 1 1 0;
     min-height: 0;
@@ -448,6 +522,42 @@
   .pad-ico {
     font-size: calc(3.8vmin * var(--font-scale, 1));
     line-height: 1;
+    display: grid;
+    place-items: center;
+    min-height: 4.2vmin;
+  }
+  .pad-stop-ico {
+    width: 4.8vmin;
+    height: 4.8vmin;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 1.4vmin rgba(255, 255, 255, 0.25);
+  }
+  .eq-bars {
+    position: absolute;
+    top: 0.75vmin;
+    right: 0.85vmin;
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 0.3vmin;
+    height: 1.9vmin;
+  }
+  .eq-bars i {
+    display: block;
+    width: 0.38vmin;
+    height: 100%;
+    border-radius: 99px;
+    background: #fff;
+    animation: eq-bounce 0.6s ease-in-out infinite alternate;
+  }
+  .eq-bars i:nth-child(2) {
+    animation-delay: 0.18s;
+  }
+  .eq-bars i:nth-child(3) {
+    animation-delay: 0.34s;
   }
   .pad-lbl {
     font-size: calc(2.25vmin * var(--font-scale, 1));
@@ -485,13 +595,63 @@
     place-items: center;
     z-index: 2;
   }
-  .sb-foot {
+  .sb-bottom {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 1.2vmin;
+    gap: 1.4vmin;
     margin-top: 1.2vmin;
+    padding-top: 1vmin;
+    border-top: 1px solid var(--line);
+  }
+  .stop-bar {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7vmin;
+    padding: 1vmin 2vmin;
+    border-radius: 1.6vmin;
+    background: rgba(255, 69, 58, 0.18);
+    border: 1px solid rgba(255, 69, 58, 0.45);
+    color: var(--bad);
+    font-size: calc(2.1vmin * var(--font-scale, 1));
+    font-weight: 750;
+    white-space: nowrap;
+    transition: transform 0.15s, background 0.2s, box-shadow 0.2s, color 0.2s;
+  }
+  .stop-bar.active {
+    background: var(--bad);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 0 1.8vmin rgba(255, 69, 58, 0.5);
+  }
+  .stop-bar:active {
+    transform: scale(0.95);
+  }
+  .sb-foot {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 1vmin;
     color: var(--dim);
+  }
+  .mi-btn :global(.spin) {
+    animation: spin 0.75s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes eq-bounce {
+    from {
+      transform: scaleY(0.28);
+    }
+    to {
+      transform: scaleY(1);
+    }
   }
   .sb-foot input[type='range'] {
     flex: 1;

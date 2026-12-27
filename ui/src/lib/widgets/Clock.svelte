@@ -3,7 +3,7 @@
   import { conn } from '../conn.svelte';
   import { date as formatDate } from '../i18n.svelte';
   import { t } from '../strings';
-  import type { AiSessions, NotificationFeed, SystemStats, WeatherStats, WidgetDef } from '../types';
+  import type { AiSessions, SystemStats, WeatherStats, WidgetDef } from '../types';
 
   let { def, grid = { cols: 12, rows: 6 } }: { def: WidgetDef; grid?: { cols: number; rows: number } } = $props();
   // Sizes in 12 × 6 units, whatever grid the page uses.
@@ -13,18 +13,19 @@
   const showStrip = $derived(def.config?.statusStrip === true);
   const showWeather = $derived(def.config?.weather === true);
   const frameless = $derived(def.config?.frameless === true);
-  const phoneboxMode = $derived(showStrip || showWeather);
+  const isNook = $derived(def.config?.variant === 'nookdeck');
+  const phoneboxMode = $derived(!isNook && (showStrip || showWeather));
   const useF = $derived(def.config?.unit === 'f');
+  const timezone = $derived((def.config?.timezone as string | undefined) || undefined);
+  const clockLabel = $derived((def.config?.label as string | undefined) || (timezone ? timezone.split('/').pop()?.replace(/_/g, ' ').toUpperCase() : 'CLOCK'));
 
   $effect(() => {
     if (!showStrip) return;
     const u1 = conn.subscribe('system.stats');
     const u2 = conn.subscribe('ai.sessions');
-    const u3 = conn.subscribe('system.notifications');
     return () => {
       u1();
       u2();
-      u3();
     };
   });
 
@@ -35,7 +36,6 @@
 
   const stats = $derived(conn.data['system.stats'] as SystemStats | undefined);
   const aiData = $derived(conn.data['ai.sessions'] as AiSessions | undefined);
-  const notifFeed = $derived(conn.data['system.notifications'] as NotificationFeed | undefined);
   const weather = $derived(conn.data['system.weather'] as WeatherStats | undefined);
 
   let now = $state(new Date());
@@ -44,21 +44,43 @@
     return () => clearInterval(timer);
   });
 
-  const big = $derived(!phoneboxMode && h >= 5);
+  const big = $derived(!phoneboxMode && !isNook && h >= 5);
   const two = (n: number) => String(n).padStart(2, '0');
   const half = $derived(def.config?.format === '12h');
-  const hours = $derived(half ? String(now.getHours() % 12 || 12) : two(now.getHours()));
-  const time = $derived(`${hours}:${two(now.getMinutes())}`);
-  const showDate = $derived(def.config?.date !== false);
+  const zoned = $derived.by(() => {
+    if (!timezone) {
+      return { h: now.getHours(), m: now.getMinutes(), s: now.getSeconds() };
+    }
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: timezone,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).formatToParts(now);
+      const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+      return { h: get('hour') % 24, m: get('minute'), s: get('second') };
+    } catch {
+      return { h: now.getHours(), m: now.getMinutes(), s: now.getSeconds() };
+    }
+  });
+  const hours = $derived(half ? String(zoned.h % 12 || 12) : two(zoned.h));
+  const minutes = $derived(two(zoned.m));
+  const showDate = $derived(!isNook && def.config?.date !== false);
+  const secProgress = $derived(((zoned.s + 1) / 60) * 100);
 
   const look = $derived.by(() => {
     const c = def.config ?? {};
     const css: string[] = [];
-    const defaultSize = phoneboxMode
-      ? Math.min(18.5, h * 4.2, w * 3.2)
-      : Math.min(40, w * 4.2, h * 7.5);
+    const defaultSize = isNook
+      ? Math.min(13.5, h * 5.2, w * 2.8)
+      : phoneboxMode
+        ? Math.min(18.5, h * 4.2, w * 3.2)
+        : Math.min(40, w * 4.2, h * 7.5);
     css.push(`--clock-size:${c.size ?? defaultSize}vmin`);
     if (c.weight) css.push(`--clock-weight:${c.weight}`);
+    else if (isNook) css.push('--clock-weight:250');
     else if (phoneboxMode) css.push('--clock-weight:350');
     if (c.color) css.push(`--clock-color:${c.color}`);
     if (c.font) css.push(`--clock-font:${c.font}`);
@@ -66,7 +88,7 @@
     return css.join(';');
   });
 
-  const secs = $derived(two(now.getSeconds()));
+  const secs = $derived(two(zoned.s));
   const dateStr = $derived(formatDate(now, { weekday: 'long', day: 'numeric', month: 'long' }));
 
   const connKind = $derived.by(() => {
@@ -109,7 +131,7 @@
   }
 </script>
 
-<div class="card clock" class:big class:frameless class:phonebox={phoneboxMode} style={look}>
+<div class="card clock" class:big class:frameless class:phonebox={phoneboxMode} class:nook={isNook} style={look}>
   {#if showStrip}
     <div class="strip">
       <span class="s-dot" aria-hidden="true"></span>
@@ -139,22 +161,24 @@
         <span class="s-sep" aria-hidden="true">·</span>
         <span class="s-wait">{aiSummary.waiting} {t('čeká')}</span>
       {/if}
-
-      {#if notifFeed && notifFeed.unreadCount > 0}
-        <span class="s-unread">{notifFeed.unreadCount} {t('nepřečteno')}</span>
-      {/if}
     </div>
   {/if}
 
   <div class="clock-main">
     <div class="time">
-      {time}{#if def.config?.seconds !== false}<span class="secs" class:super={phoneboxMode}>{secs}</span>{/if}{#if half}<span
+      {hours}<span class="colon">:</span>{minutes}{#if def.config?.seconds !== false}<span class="secs" class:super={phoneboxMode || isNook}>{secs}</span>{/if}{#if half}<span
           class="secs"
-          class:super={phoneboxMode}>{now.getHours() < 12 ? 'AM' : 'PM'}</span
+          class:super={phoneboxMode || isNook}>{zoned.h < 12 ? 'AM' : 'PM'}</span
         >{/if}
     </div>
+    {#if isNook}
+      <div class="nook-label">{clockLabel}</div>
+    {/if}
     {#if showDate}
       <div class="date dim">{dateStr}</div>
+    {/if}
+    {#if !big && !isNook && def.config?.seconds !== false}
+      <div class="sec-track" aria-hidden="true"><i style="width:{secProgress}%"></i></div>
     {/if}
   </div>
 
@@ -274,6 +298,18 @@
   .clock.phonebox {
     justify-content: space-between;
   }
+  .clock.nook {
+    justify-content: center;
+    padding: 2.6vmin 3.4vmin;
+  }
+  .nook-label {
+    margin-top: 1.2vmin;
+    font-size: calc(2.1vmin * var(--font-scale, 1));
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--mute);
+    text-transform: uppercase;
+  }
   .strip {
     display: flex;
     align-items: center;
@@ -329,21 +365,33 @@
     color: var(--bad);
     font-weight: 700;
   }
-  .s-unread {
-    flex: none;
-    margin-left: 0.8vmin;
-    padding: 0.2vmin 0.9vmin;
-    border-radius: 99px;
-    background: rgba(10, 132, 255, 0.22);
-    color: var(--accent);
-    font-size: calc(2.05vmin * var(--font-scale, 1));
-    font-weight: 700;
-  }
   .clock-main {
     display: flex;
     flex-direction: column;
     align-items: var(--clock-align, flex-start);
     min-width: 0;
+    width: 100%;
+  }
+  .colon {
+    display: inline-block;
+    margin: 0 0.02em;
+    opacity: 0.78;
+  }
+  .sec-track {
+    width: min(100%, 22vmin);
+    height: 0.35vmin;
+    margin-top: 1vmin;
+    border-radius: 99px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .sec-track i {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent);
+    opacity: 0.75;
+    transition: width 0.35s linear;
   }
   .time {
     font-size: calc(var(--clock-size, 17vmin) * var(--font-scale, 1));

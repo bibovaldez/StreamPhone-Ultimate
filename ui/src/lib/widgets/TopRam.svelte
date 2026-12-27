@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MemoryStick } from '@lucide/svelte';
+  import { Loader2, MemoryStick } from '@lucide/svelte';
   import { buzz, conn } from '../conn.svelte';
   import { number } from '../i18n.svelte';
   import type { ProcessRow, SystemStats, WidgetDef } from '../types';
@@ -27,6 +27,7 @@
   const pctOf = (bytes: number) => (totalMem > 0 ? Math.min(100, (bytes / totalMem) * 100) : 0);
 
   let armed = $state<string | null>(null);
+  let busy = $state<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function selectRow(row: ProcessRow) {
@@ -34,6 +35,16 @@
     armed = armed === row.name ? null : row.name;
     clearTimeout(timer);
     timer = setTimeout(() => (armed = null), 4000);
+  }
+
+  async function runRowAction(e: Event, kind: 'switch' | 'kill', name: string) {
+    e.stopPropagation();
+    if (busy) return;
+    buzz(kind === 'kill' ? 30 : 10);
+    busy = `${kind}:${name}`;
+    await conn.action(kind === 'kill' ? { do: 'process.kill', name } : { do: 'process.switch', name });
+    busy = null;
+    armed = null;
   }
 </script>
 
@@ -49,13 +60,17 @@
         <span class="name">{clean(row.name)}{#if row.count > 1}<small>{row.count}</small>{/if}</span>
         {#if armed === row.name}
           <div class="acts">
-            <button class="sw" onclick={(e) => { e.stopPropagation(); buzz(); armed = null; conn.action({ do: 'process.switch', name: row.name }); }}>Switch</button>
+            <button class="sw" disabled={busy !== null} onclick={(e) => runRowAction(e, 'switch', row.name)}>
+              {#if busy === `switch:${row.name}`}<Loader2 size="2vmin" class="spin" />{:else}Switch{/if}
+            </button>
             {#if canKill && row.killable}
-              <button class="kill" onclick={(e) => { e.stopPropagation(); buzz(30); armed = null; conn.action({ do: 'process.kill', name: row.name }); }}>Close</button>
+              <button class="kill" disabled={busy !== null} onclick={(e) => runRowAction(e, 'kill', row.name)}>
+                {#if busy === `kill:${row.name}`}<Loader2 size="2vmin" class="spin" />{:else}Close{/if}
+              </button>
             {/if}
           </div>
         {:else}
-          <span class="val">{fmtMem(row.mem)}</span>
+          <span class="val">{fmtMem(row.mem)} {#if totalMem > 0}<em class="pct">{Math.round(pct)}%</em>{/if}</span>
         {/if}
         <i class="bar" style="width:{pct}%;background:{pct > 30 ? 'var(--warn)' : 'var(--accent)'}"></i>
       </div>
@@ -116,16 +131,34 @@
     color: var(--text);
     font-variant-numeric: tabular-nums;
   }
+  .val .pct {
+    font-style: normal;
+    font-size: 0.78em;
+    font-weight: 600;
+    color: var(--dim);
+    margin-left: 0.5vmin;
+  }
   .acts {
     display: inline-flex;
     gap: 0.8vmin;
   }
   .sw,
   .kill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 0.5vmin 1.4vmin;
     border-radius: 99px;
     font-size: 2.2vmin;
     font-weight: 700;
+  }
+  .acts :global(.spin) {
+    animation: spin 0.75s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
   .sw {
     background: var(--accent);

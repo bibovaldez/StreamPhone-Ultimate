@@ -16,6 +16,7 @@
       : 'bars',
   );
   const isPhonebox = $derived(def.config?.variant === 'phonebox');
+  const isNook = $derived(def.config?.variant === 'nookdeck');
 
   $effect(() => conn.subscribe('media.now'));
   $effect(() => conn.subscribe('audio.volume'));
@@ -29,7 +30,7 @@
   const spec = $derived(conn.data['audio.spectrum'] as AudioSpectrum | undefined);
 
   // The cover, blurred, colours the whole card (off with "artBackground": false).
-  const glow = $derived(def.config?.artBackground !== false && !!media?.art);
+  const glow = $derived(!isNook && def.config?.artBackground !== false && !!media?.art);
   const specEnergy = $derived(visEnabled && spec?.active ? Math.min(1, (spec.peak ?? 0) * 1.45) : 0);
 
   const progress = $derived(
@@ -47,6 +48,11 @@
   function clock(ms: number) {
     const s = Math.max(0, Math.floor(ms / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function remainingClock(posMs: number, durMs: number) {
+    if (durMs <= 0) return '';
+    return `-${clock(Math.max(0, durMs - posMs))}`;
   }
 
   function tap(name: 'media.prev' | 'media.play_pause' | 'media.next' | 'audio.mute_toggle' | 'audio.mic_mute_toggle') {
@@ -70,7 +76,10 @@
   // While the finger is on the slider, show the local value and send at most ~12×/s.
   let dragging = $state<number | null>(null);
   let lastSent = 0;
+  let volResetTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(volResetTimer));
   function onVolume(e: Event) {
+    clearTimeout(volResetTimer);
     const level = Number((e.currentTarget as HTMLInputElement).value) / 100;
     dragging = level;
     const now = Date.now();
@@ -81,20 +90,21 @@
   }
   function onVolumeEnd() {
     if (dragging !== null) conn.action({ do: 'audio.set_volume', level: dragging });
-    setTimeout(() => (dragging = null), 600);
+    clearTimeout(volResetTimer);
+    volResetTimer = setTimeout(() => (dragging = null), 600);
   }
 
   const shown = $derived(Math.round((dragging ?? volume?.level ?? 0) * 100));
   const sessions = $derived(media?.sessions ?? []);
 </script>
 
-<div class="card media" class:glow class:phonebox={isPhonebox}>
+<div class="card media" class:glow class:phonebox={isPhonebox} class:nook={isNook}>
   {#if glow && media?.art}
     <img class="wash" src="/art/{media.art}" alt="" aria-hidden="true" />
     <div class="shade"></div>
   {/if}
 
-  {#if visEnabled && spec?.active}
+  {#if !isNook && visEnabled && spec?.active}
     <div
       class="audio-aura"
       aria-hidden="true"
@@ -102,7 +112,93 @@
     ></div>
   {/if}
 
-  {#if isPhonebox}
+  {#if isNook}
+    <!-- NookDeck Vinyl Now Playing Layout -->
+    <div class="nk-top">
+      <div class="nk-vinyl" class:spinning={media?.playing}>
+        {#if media?.art}
+          <img src="/art/{media.art}" alt="" />
+        {:else}
+          <div class="nk-vinyl-fallback"></div>
+        {/if}
+        <span class="nk-spindle"></span>
+      </div>
+
+      <div class="nk-meta">
+        {#if media}
+          <div class="nk-title">{media.title || t('Neznámá skladba')}</div>
+          <div class="nk-artist">{media.artist || media.appName || media.app}</div>
+        {:else}
+          <div class="nk-title idle">{t('Nic nehraje')}</div>
+          <div class="nk-artist">Ready</div>
+        {/if}
+      </div>
+
+      <div class="nk-eq" class:active={media?.playing || spec?.active} aria-hidden="true">
+        {#if visEnabled && spec?.active}
+          <SpectrumCanvas {spec} mode="bars" compact showIdle={false} primaryColor="#38bdf8" secondaryColor="#22d3ee" />
+        {:else}
+          <span class="eq-bar b1"></span>
+          <span class="eq-bar b2"></span>
+          <span class="eq-bar b3"></span>
+          <span class="eq-bar b4"></span>
+        {/if}
+      </div>
+    </div>
+
+    <div
+      class="seek nk-seek"
+      role="slider"
+      aria-label="Seek"
+      aria-valuenow={Math.round(progress)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      tabindex="0"
+      onclick={onSeek}
+      onkeydown={(e) => {
+        if (e.key === 'Enter') tap('media.play_pause');
+      }}
+    >
+      <div class="nk-bar">
+        <i class="nk-fill" style="width:{progress}%"></i>
+      </div>
+      <div class="times nk-times">
+        <span>{media ? clock(media.positionMs) : '0:00'}</span>
+        <span>{media && media.durationMs > 0 ? remainingClock(media.positionMs, media.durationMs) : ''}</span>
+      </div>
+    </div>
+
+    <div class="nk-bottom">
+      <div class="nk-spacer"></div>
+      <div class="nk-transport">
+        <button class="nk-skip" aria-label={t('Předchozí')} onclick={() => tap('media.prev')}>
+          <SkipBack size="4.2vmin" strokeWidth={1.8} />
+        </button>
+        <button class="nk-play" aria-label={t('Přehrát / pauza')} onclick={() => tap('media.play_pause')}>
+          {#if media?.playing}
+            <Pause size="4.6vmin" fill="currentColor" strokeWidth={0} />
+          {:else}
+            <Play size="4.6vmin" fill="currentColor" strokeWidth={1.5} />
+          {/if}
+        </button>
+        <button class="nk-skip" aria-label={t('Další')} onclick={() => tap('media.next')}>
+          <SkipForward size="4.2vmin" strokeWidth={1.8} />
+        </button>
+      </div>
+      <button
+        class="nk-vol-btn"
+        class:muted={volume?.muted}
+        aria-label={t('Ztlumit')}
+        onclick={() => tap('audio.mute_toggle')}
+      >
+        {#if volume?.muted}
+          <VolumeX size="3.6vmin" />
+        {:else}
+          <Volume2 size="3.6vmin" />
+        {/if}
+      </button>
+    </div>
+  {:else if isPhonebox}
     <!-- PhoneBox Media Layout -->
     <div class="pb-top">
       <div class="pb-art">
@@ -363,6 +459,180 @@
   }
   .media.phonebox {
     padding: 2.6vmin 3vmin;
+  }
+  .media.nook {
+    padding: 3vmin 3.4vmin;
+  }
+  .nk-top {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .nk-vinyl {
+    position: relative;
+    width: 11.5vmin;
+    height: 11.5vmin;
+    flex: none;
+    border-radius: 50%;
+    overflow: hidden;
+    margin-right: 2.4vmin;
+    background: #1a1a20;
+    box-shadow: 0 0.6vmin 2vmin rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+  .nk-vinyl.spinning {
+    animation: nk-spin 9s linear infinite;
+  }
+  @keyframes nk-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .nk-vinyl img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .nk-vinyl-fallback {
+    width: 100%;
+    height: 100%;
+    background: conic-gradient(from 45deg, #38bdf8, #34d399, #facc15, #f97316, #a855f7, #38bdf8);
+    opacity: 0.85;
+  }
+  .nk-spindle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 3vmin;
+    height: 3vmin;
+    margin: -1.5vmin 0 0 -1.5vmin;
+    border-radius: 50%;
+    background: #e5e7eb;
+    border: 0.9vmin solid #111114;
+    box-shadow: 0 0 0 0.3vmin rgba(255, 255, 255, 0.25);
+  }
+  .nk-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .nk-title {
+    font-size: calc(3.3vmin * var(--font-scale, 1));
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nk-title.idle {
+    color: var(--dim);
+    font-weight: 500;
+  }
+  .nk-artist {
+    margin-top: 0.35vmin;
+    font-size: calc(2.45vmin * var(--font-scale, 1));
+    color: var(--dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nk-eq {
+    width: 6.4vmin;
+    height: 3.4vmin;
+    margin-left: 1.6vmin;
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 0.45vmin;
+  }
+  .eq-bar {
+    width: 0.65vmin;
+    border-radius: 99px;
+    background: #38bdf8;
+    height: 28%;
+    opacity: 0.45;
+  }
+  .nk-eq.active .eq-bar {
+    opacity: 1;
+    animation: nk-eq-bounce 0.9s ease-in-out infinite alternate;
+  }
+  .nk-eq.active .b1 { animation-delay: 0s; height: 45%; }
+  .nk-eq.active .b2 { animation-delay: 0.2s; height: 85%; }
+  .nk-eq.active .b3 { animation-delay: 0.1s; height: 60%; }
+  .nk-eq.active .b4 { animation-delay: 0.35s; height: 100%; }
+  @keyframes nk-eq-bounce {
+    from { transform: scaleY(0.3); transform-origin: bottom; }
+    to { transform: scaleY(1); transform-origin: bottom; }
+  }
+  .nk-seek {
+    padding: 0.8vmin 0 0;
+  }
+  .nk-bar {
+    height: 0.65vmin;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+  }
+  .nk-fill {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: #ffffff;
+    transition: width 0.4s linear;
+  }
+  .nk-times {
+    margin-top: 0.9vmin;
+    font-size: calc(2.1vmin * var(--font-scale, 1));
+    color: var(--mute);
+  }
+  .nk-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .nk-spacer,
+  .nk-vol-btn {
+    width: 6.4vmin;
+    height: 6.4vmin;
+    display: grid;
+    place-items: center;
+    color: var(--dim);
+    border-radius: 50%;
+    flex: none;
+  }
+  .nk-vol-btn.muted {
+    color: var(--bad);
+  }
+  .nk-transport {
+    display: flex;
+    align-items: center;
+    gap: 2.2vmin;
+  }
+  .nk-skip {
+    width: 7.4vmin;
+    height: 7.4vmin;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--dim);
+    transition: transform 0.2s, color 0.2s;
+  }
+  .nk-skip:active {
+    transform: scale(0.88);
+    color: var(--text);
+  }
+  .nk-play {
+    width: 10.6vmin;
+    height: 10.6vmin;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #0b0b0e;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0.6vmin 2.4vmin rgba(0, 0, 0, 0.45);
+    transition: transform 0.2s var(--spring);
+  }
+  .nk-play:active {
+    transform: scale(0.9);
   }
   .glow {
     --text: #fff;

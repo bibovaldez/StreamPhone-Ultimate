@@ -13,7 +13,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
 use crate::platform;
-use crate::protocol::{DiskStats, LatencyStats, SystemStats, TelemetryHistory};
+use crate::protocol::{DiskStats, LatencyStats, OnAirState, SystemStats, TelemetryHistory};
 use crate::App;
 
 pub const SYSTEM_STATS: &str = "system.stats";
@@ -23,6 +23,7 @@ pub const SYSTEM_FANS: &str = "system.fans";
 pub const SYSTEM_NOTIFY: &str = "system.notify";
 pub const SYSTEM_CONTROLS: &str = "system.controls";
 pub const SYSTEM_WINDOWS: &str = "system.windows";
+pub const SYSTEM_ONAIR: &str = "system.onair";
 pub const MEDIA_NOW: &str = "media.now";
 pub const AUDIO_VOLUME: &str = "audio.volume";
 
@@ -90,14 +91,13 @@ pub fn spawn(app: Arc<App>) {
     tokio::spawn(wifi_loop(app.clone()));
     tokio::spawn(fans_loop(app.clone()));
     tokio::spawn(controls_loop(app.clone()));
-    tokio::spawn(windows_loop(app));
+    tokio::spawn(windows_loop(app.clone()));
+    tokio::spawn(onair_loop(app));
 }
 
 async fn system_loop(app: Arc<App>) {
-    let mut sys = System::new();
-    let mut networks = Networks::new_with_refreshed_list();
-    let mut disks = Disks::new_with_refreshed_list();
-    let mut components = Components::new_with_refreshed_list();
+    // Lazy-allocate OS collectors only while a phone subscribes so idle background RAM stays minimal.
+    let mut collectors: Option<(System, Networks, Disks, Components)> = None;
     let mut last = Instant::now();
     let mut warm = false;
     let mut slow_tick: u32 = 0;
@@ -119,15 +119,24 @@ async fn system_loop(app: Arc<App>) {
         sleep(Duration::from_millis(interval_ms)).await;
 
         if !app.hub.has_subscribers(SYSTEM_STATS) {
-            if warm {
+            if warm || collectors.is_some() {
                 warm = false;
-                sys = System::new();
+                collectors = None;
                 cached_gpu = None;
                 cached_battery = None;
                 history.clear();
             }
             continue;
         }
+
+        let (sys, networks, disks, components) = collectors.get_or_insert_with(|| {
+            (
+                System::new(),
+                Networks::new_with_refreshed_list(),
+                Disks::new_with_refreshed_list(),
+                Components::new_with_refreshed_list(),
+            )
+        });
 
         sys.refresh_cpu_usage();
         sys.refresh_memory();
@@ -143,7 +152,7 @@ async fn system_loop(app: Arc<App>) {
         }
 
         // Refresh slower sensors (disks, temps, GPU, battery) every 2nd tick to keep CPU overhead tiny.
-        if slow_tick % 2 == 0 {
+        if slow_tick.is_multiple_of(2) {
             disks.refresh(true);
             components.refresh(true);
             cached_battery = spawn_blocking(platform::battery_stats).await.ok().flatten();
@@ -154,7 +163,7 @@ async fn system_loop(app: Arc<App>) {
         let mut rx = 0u64;
         let mut tx = 0u64;
         let mut active_net: Option<(String, u64)> = None;
-        for (name, n) in &networks {
+        for (name, n) in &*networks {
             let r = n.received();
             let t = n.transmitted();
             rx += r;
@@ -442,6 +451,148 @@ async fn windows_loop(app: Arc<App>) {
         }
         if let Ok(list) = spawn_blocking(platform::running_windows).await {
             app.hub.publish(SYSTEM_WINDOWS, &list);
+        }
+    }
+}
+
+/// Checks Windows CapabilityAccessManager registry keys to see if any app is
+/// actively using the microphone or webcam (`LastUsedTimeStop == 0`).
+#[cfg(windows)]
+fn detect_mic_cam_in_use() -> (bool, bool) {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_QWORD,
+        REG_VALUE_TYPE,
+    };
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    unsafe fn key_has_active_session(root: HKEY) -> bool {
+        let mut idx = 0u32;
+        let mut name_buf = [0u16; 256];
+        loop {
+            let mut len = name_buf.len() as u32;
+            let err = RegEnumKeyExW(
+                root,
+                idx,
+                windows::core::PWSTR(name_buf.as_mut_ptr()),
+                &mut len,
+                None,
+                windows::core::PWSTR::null(),
+                None,
+                None,
+            );
+            if err.is_err() {
+                break;
+            }
+            idx += 1;
+            let sub_name = String::from_utf16_lossy(&name_buf[..len as usize]);
+            let mut sub_key = HKEY::default();
+            let sub_w = wide(&sub_name);
+            if RegOpenKeyExW(root, PCWSTR(sub_w.as_ptr()), 0, KEY_READ, &mut sub_key).is_ok() {
+                let active = if sub_name.eq_ignore_ascii_case("NonPackaged") {
+                    key_has_active_session(sub_key)
+                } else {
+                    let mut val_type = REG_VALUE_TYPE::default();
+                    let mut data = [0u8; 8];
+                    let mut data_len = 8u32;
+                    let start_w = wide("LastUsedTimeStart");
+                    let stop_w = wide("LastUsedTimeStop");
+                    let has_start = RegQueryValueExW(
+                        sub_key,
+                        PCWSTR(start_w.as_ptr()),
+                        None,
+                        Some(&mut val_type),
+                        Some(data.as_mut_ptr()),
+                        Some(&mut data_len),
+                    )
+                    .is_ok()
+                        && val_type == REG_QWORD
+                        && u64::from_le_bytes(data) > 0;
+                    let mut stop_data = [0u8; 8];
+                    let mut stop_len = 8u32;
+                    let stop_zero = has_start
+                        && RegQueryValueExW(
+                            sub_key,
+                            PCWSTR(stop_w.as_ptr()),
+                            None,
+                            Some(&mut val_type),
+                            Some(stop_data.as_mut_ptr()),
+                            Some(&mut stop_len),
+                        )
+                        .is_ok()
+                        && val_type == REG_QWORD
+                        && u64::from_le_bytes(stop_data) == 0;
+                    stop_zero
+                };
+                let _ = RegCloseKey(sub_key);
+                if active {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn check_store(subpath: &str) -> bool {
+        let path_w = wide(subpath);
+        let mut hkey = HKEY::default();
+        unsafe {
+            if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(path_w.as_ptr()), 0, KEY_READ, &mut hkey).is_err() {
+                return false;
+            }
+            let active = key_has_active_session(hkey);
+            let _ = RegCloseKey(hkey);
+            active
+        }
+    }
+
+    let mic = check_store(r"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone");
+    let cam = check_store(r"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam");
+    (mic, cam)
+}
+
+#[cfg(not(windows))]
+fn detect_mic_cam_in_use() -> (bool, bool) {
+    (false, false)
+}
+
+pub fn publish_onair(app: &App, mic_in_use: bool, cam_in_use: bool) {
+    let manual = app.onair.lock().unwrap().clone();
+    let updated_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let state = OnAirState {
+        active: manual.active || mic_in_use || cam_in_use,
+        manual: manual.active,
+        mic_in_use,
+        cam_in_use,
+        label: manual.label,
+        updated_at,
+    };
+    app.hub.publish(SYSTEM_ONAIR, &state);
+}
+
+/// Live ON AIR indicator (manual toggle + automatic Windows mic/camera usage detection).
+async fn onair_loop(app: Arc<App>) {
+    let mut last_state: Option<(bool, bool, bool, String)> = None;
+    loop {
+        if app.hub.has_subscribers(SYSTEM_ONAIR) {
+            let (mic, cam) = spawn_blocking(detect_mic_cam_in_use).await.unwrap_or((false, false));
+            let manual = app.onair.lock().unwrap().clone();
+            let key = (manual.active, mic, cam, manual.label.clone());
+            if last_state.as_ref() != Some(&key) {
+                last_state = Some(key);
+                publish_onair(&app, mic, cam);
+            }
+        } else {
+            last_state = None;
+        }
+        tokio::select! {
+            _ = sleep(Duration::from_millis(2200)) => {}
+            _ = app.kick.notified() => {}
         }
     }
 }

@@ -48,8 +48,12 @@ export type Action =
   | { do: 'window.focus'; hwnd: number }
   | { do: 'window.close'; hwnd: number }
   | { do: 'ai.decide'; request: number; allow: boolean }
+  | { do: 'ai.focus'; id: string }
+  | { do: 'ai.dismiss'; id: string }
   | { do: 'sound.play'; file?: string; preset?: string; volume?: number }
-  | { do: 'sound.stop' };
+  | { do: 'sound.stop' }
+  | { do: 'onair.toggle' }
+  | { do: 'onair.set'; active: boolean; label?: string };
 
 export interface DiscoveredApp {
   name: string;
@@ -119,7 +123,7 @@ export interface PageDef {
   name: string;
   /** Optional folder/category grouping for pages. */
   category?: string;
-  /** `12x6` (default), `18x9` or `24x12`. */
+  /** `12x6` (default), `18x9`, `24x12`, or portrait `6x12` / `4x8`. */
   grid?: string;
   /** `grid` (default) or `freeform` positioning. */
   layout?: 'grid' | 'freeform';
@@ -150,6 +154,10 @@ export interface Config {
   themes?: Record<string, ThemeDef>;
   /** Page indicator at the bottom edge. */
   dots?: boolean;
+  /** Orientation behavior: 'auto' (responsive portrait & landscape), 'portrait', or 'landscape' (forced sideways). */
+  orientation?: 'auto' | 'portrait' | 'landscape';
+  /** NookDeck-style live top status bar (hostname, CPU%, RAM%, ON AIR). */
+  statusBar?: boolean;
   night?: NightMode;
   /** Phones may connect over Wi-Fi after pairing. */
   wireless?: boolean;
@@ -179,6 +187,8 @@ export interface AiSession {
   /** Which tool it belongs to: `claude`, `codex`… */
   source: string;
   project: string;
+  /** Full working directory path, if reported. */
+  cwd?: string;
   title: string;
   status: 'idle' | 'working' | 'waiting' | 'done';
   detail: string;
@@ -353,6 +363,12 @@ export interface SystemStats {
   history?: TelemetryHistory;
 }
 
+export interface HourlyForecast {
+  time: string;
+  tempC: number;
+  icon: string;
+}
+
 export interface WeatherStats {
   available: boolean;
   tempC?: number | null;
@@ -362,6 +378,16 @@ export interface WeatherStats {
   condition: string;
   icon: string;
   city: string;
+  hourly?: HourlyForecast[];
+  updatedAt: number;
+}
+
+export interface OnAirState {
+  active: boolean;
+  manual: boolean;
+  micInUse: boolean;
+  camInUse: boolean;
+  label: string;
   updatedAt: number;
 }
 

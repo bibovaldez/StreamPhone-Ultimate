@@ -106,6 +106,8 @@
     { type: 'todo', name: 'To-Do List', w: 4, h: 4, desc: 'Synced task checklist' },
     { type: 'calendar', name: 'Calendar', w: 4, h: 3, desc: 'Monthly calendar view' },
     { type: 'ai', name: 'AI Sessions', w: 4, h: 4, desc: 'Claude Code & Codex monitor' },
+    { type: 'ai-quota', name: 'AI Quota (Claude)', w: 4, h: 2, desc: 'Claude / Codex usage bar & reset' },
+    { type: 'onair', name: 'ON AIR Sign', w: 4, h: 3, desc: 'Live mic/cam indicator & full-screen sign' },
     { type: 'models', name: 'Local Models', w: 4, h: 4, desc: 'Ollama & LM Studio status' },
     { type: 'discord', name: 'Discord', w: 4, h: 4, desc: 'Friends & voice channels' },
   ];
@@ -117,16 +119,20 @@
     'scissors', 'play', 'mute', 'mic-off', 'volume-2', 'volume-1', 'search', 'sparkles', 'layers',
   ];
 
-  const FEATURED_THEMES = ['ultimate', 'amoled', 'cyberpunk', 'neon', 'glass', 'minimal', 'windows-dark', 'rgb-gaming', 'midnight', 'ocean', 'sunset', 'sakura', 'crt', 'hud'];
+  const FEATURED_THEMES = ['nookdeck', 'ultimate', 'amoled', 'cyberpunk', 'neon', 'glass', 'minimal', 'windows-dark', 'rgb-gaming', 'midnight', 'ocean', 'sunset', 'sakura', 'crt', 'hud'];
 
   function clone<T>(v: T): T {
     return JSON.parse(JSON.stringify(v));
   }
 
+  let saveNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(saveNoticeTimer));
+
   async function commit(next: Config, msg = 'Saved & synced') {
     const res = await conn.saveConfig(next);
     saveNotice = res.ok ? msg : (res.error ?? 'Sync error');
-    setTimeout(() => (saveNotice = null), 1800);
+    clearTimeout(saveNoticeTimer);
+    saveNoticeTimer = setTimeout(() => (saveNotice = null), 1800);
   }
 
   function mutatePage(fn: (p: PageDef) => void, msg?: string) {
@@ -206,7 +212,12 @@
   function onWidgetUp() {
     if (!drag || !config) return;
     drag = null;
-    commit(clone(config), 'Layout saved');
+    const next = clone(config);
+    if (next.profiles) {
+      const idx = next.profiles.findIndex((pr) => pr.id === (next.activeProfile ?? 'general'));
+      if (idx >= 0) next.profiles[idx].pages = clone(next.pages);
+    }
+    commit(next, 'Layout saved');
   }
 
   function boxStyle(w: WidgetDef): string {

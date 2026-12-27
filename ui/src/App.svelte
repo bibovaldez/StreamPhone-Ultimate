@@ -7,8 +7,8 @@
   import AlertBanner from './lib/AlertBanner.svelte';
   import { alerts, type AlertLevel, type ToneKind } from './lib/alerts.svelte';
   import TouchEditor from './lib/TouchEditor.svelte';
-  import type { NotificationFeed, PhoneNotification } from './lib/types';
-  import { Pencil } from '@lucide/svelte';
+  import type { NotificationFeed, OnAirState, PhoneNotification, SystemStats } from './lib/types';
+  import { Maximize2, Minimize2, Pencil, Radio, Smartphone } from '@lucide/svelte';
   import { keepAwake } from './lib/awake';
   import { setLanguage } from './lib/i18n.svelte';
   import { loadFont, resolveTheme, themeVars } from './lib/theme';
@@ -21,6 +21,7 @@
   // Long-press (650ms) anywhere on the dashboard to enter on-device Edit Mode.
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let holdOrigin: { x: number; y: number } | null = null;
+  $effect(() => () => clearTimeout(holdTimer));
   function onDashPointerDown(e: PointerEvent) {
     if (editing || inIframe) return;
     const tag = (e.target as HTMLElement)?.tagName;
@@ -51,6 +52,52 @@
 
   const themes = $derived(conn.config?.themes ?? {});
   const theme = $derived(resolveTheme(conn.config?.theme, themes));
+  const orientation = $derived<'auto' | 'portrait' | 'landscape'>(conn.config?.orientation ?? 'auto');
+  const isNookTheme = $derived(
+    conn.config?.theme === 'nookdeck' ||
+      (typeof conn.config?.theme === 'object' && conn.config?.theme?.preset === 'nookdeck'),
+  );
+  const showStatusBar = $derived(conn.config?.statusBar === true || isNookTheme);
+
+  $effect(() => {
+    document.documentElement.dataset.orientation = orientation;
+  });
+
+  $effect(() => {
+    if (!showStatusBar) return;
+    const u1 = conn.subscribe('system.stats');
+    const u2 = conn.subscribe('system.onair');
+    return () => {
+      u1();
+      u2();
+    };
+  });
+
+  const topStats = $derived(conn.data['system.stats'] as SystemStats | undefined);
+  const topOnAir = $derived(conn.data['system.onair'] as OnAirState | undefined);
+  const topRamPct = $derived(
+    topStats && topStats.memTotal > 0 ? Math.round((topStats.memUsed / topStats.memTotal) * 100) : null,
+  );
+
+  let isFullscreen = $state(false);
+  function toggleFullscreen() {
+    buzz();
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().then(() => (isFullscreen = true)).catch(() => {});
+    } else {
+      document.exitFullscreen?.().then(() => (isFullscreen = false)).catch(() => {});
+    }
+  }
+
+  function cycleOrientation() {
+    if (!conn.config) return;
+    buzz();
+    const order: Array<'auto' | 'portrait' | 'landscape'> = ['auto', 'portrait', 'landscape'];
+    const next = order[(order.indexOf(orientation) + 1) % order.length];
+    const cloned = JSON.parse(JSON.stringify(conn.config));
+    cloned.orientation = next;
+    conn.saveConfig(cloned);
+  }
 
   // The theme lives on <html>, so it also covers the offline screen.
   $effect(() => {
@@ -69,10 +116,10 @@
     if (count && current >= count) current = count - 1;
   });
 
-  // Sideways (portrait) the pager's axis runs down the screen, and browsers do
-  // not scroll a rotated element by touch reliably, so page it ourselves.
+  // Sideways (forced landscape while phone is upright) rotates the pager 90deg,
+  // so map vertical swipes to horizontal paging only in that legacy mode.
   let touch: { x: number; y: number } | null = null;
-  const sideways = () => window.matchMedia('(orientation: portrait)').matches;
+  const sideways = () => orientation === 'landscape' && window.matchMedia('(orientation: portrait)').matches;
 
   function onTouchStart(e: TouchEvent) {
     const el = e.target as HTMLElement;
@@ -192,17 +239,21 @@
     }
     if (feed.latestSeq > lastNotifSeq) {
       lastNotifSeq = feed.latestSeq;
-      const newest = [...feed.items]
+      const unseen = [...feed.items]
         .sort((a, b) => b.ts - a.ts)
-        .find((it) => !it.read && it.source !== 'push' && !seenNotifIds.has(it.id));
+        .filter((it) => !it.read && it.source !== 'push' && !seenNotifIds.has(it.id))
+        .slice(0, 3);
       recordSeenNotifs(feed.items);
-      if (newest && !feed.dndActive) {
-        alerts.push({
-          title: `${newest.app}: ${newest.title}`,
-          body: newest.body,
-          level: 'info',
-          source: newest.app,
-          tone: 'chime',
+      if (!feed.dndActive) {
+        unseen.forEach((item, idx) => {
+          alerts.push({
+            title: `${item.app}: ${item.title}`,
+            body: item.body,
+            level: 'info',
+            source: item.app,
+            tone: 'chime',
+            silent: idx > 0,
+          });
         });
       }
     } else {
@@ -215,6 +266,48 @@
 
 {#if conn.config}
   <Backdrop background={theme.background} scene={theme.fx.scene} motion={theme.fx.motion} fixed />
+  {#if showStatusBar}
+    <header class="nook-topbar">
+      <div class="tb-left">
+        <span class="tb-dot" class:ok={conn.status === 'online'}></span>
+        <span class="tb-host">{topStats?.hostname || 'My computer'}</span>
+        {#if topStats}
+          <span class="tb-sep">·</span>
+          <span class="tb-stat">CPU {Math.round(topStats.cpu)}%</span>
+          {#if topRamPct != null}
+            <span class="tb-sep">·</span>
+            <span class="tb-stat">RAM {topRamPct}%</span>
+          {/if}
+        {/if}
+        {#if topOnAir?.active}
+          <span class="tb-onair">
+            <Radio size="1.8vmin" />
+            {topOnAir.label || 'ON AIR'}
+          </span>
+        {/if}
+      </div>
+      {#if !inIframe}
+        <div class="tb-actions">
+          <button
+            class="tb-btn"
+            title="Orientation: {orientation}"
+            aria-label="Toggle orientation mode"
+            onclick={cycleOrientation}
+          >
+            <Smartphone size="2vmin" />
+            <span class="tb-mode">{orientation === 'auto' ? 'Auto' : orientation === 'portrait' ? 'Port' : 'Land'}</span>
+          </button>
+          <button class="tb-btn" title="Fullscreen" aria-label="Toggle fullscreen" onclick={toggleFullscreen}>
+            {#if isFullscreen}
+              <Minimize2 size="2vmin" />
+            {:else}
+              <Maximize2 size="2vmin" />
+            {/if}
+          </button>
+        </div>
+      {/if}
+    </header>
+  {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="pager"
@@ -228,7 +321,15 @@
     onpointercancel={onDashPointerUp}
   >
     {#each conn.config.pages as page, i (page.id)}
-      <Page {page} {theme} {themes} active={Math.abs(i - current) <= 1} />
+      <Page
+        {page}
+        {theme}
+        {themes}
+        {orientation}
+        hasStatusBar={showStatusBar}
+        active={Math.abs(i - current) <= 1}
+        visible={i === current}
+      />
     {/each}
   </div>
   {#if !inIframe && !editing}
@@ -286,12 +387,14 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 4vmin;
+    height: 4.6vmin;
+    padding-bottom: env(safe-area-inset-bottom);
     display: flex;
     align-items: center;
     justify-content: center;
     pointer-events: none;
     z-index: 2;
+    background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.72) 100%);
   }
   .night {
     position: fixed;
@@ -309,17 +412,115 @@
   }
   .dot {
     pointer-events: auto;
-    width: 1.2vmin;
-    height: 1.2vmin;
-    margin: 0 0.8vmin;
-    opacity: 0.35;
-    border-radius: 1vmin;
+    width: 1.15vmin;
+    height: 1.15vmin;
+    margin: 0 0.65vmin;
+    opacity: 0.32;
+    border-radius: 99px;
     background: var(--text);
-    transition: opacity 0.25s, transform 0.25s;
+    transition: width 0.25s ease, opacity 0.25s ease;
   }
   .dot.on {
+    width: 3.4vmin;
     opacity: 1;
-    transform: scale(1.15);
+  }
+  .nook-topbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    height: 5.8vmin;
+    padding: 0 max(2.6vmin, env(safe-area-inset-right)) 0 max(2.6vmin, env(safe-area-inset-left));
+    padding-top: env(safe-area-inset-top);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    font-size: calc(2.15vmin * var(--font-scale, 1));
+    color: var(--dim);
+  }
+  .tb-left {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .tb-dot {
+    width: 1.35vmin;
+    height: 1.35vmin;
+    border-radius: 50%;
+    background: var(--bad);
+    margin-right: 1.1vmin;
+    flex: none;
+  }
+  .tb-dot.ok {
+    background: #30d158;
+    box-shadow: 0 0 1vmin rgba(48, 209, 88, 0.75);
+  }
+  .tb-host {
+    color: var(--text);
+    font-weight: 650;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tb-sep {
+    margin: 0 0.9vmin;
+    color: var(--mute);
+  }
+  .tb-stat {
+    color: var(--dim);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .tb-onair {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5vmin;
+    margin-left: 1.4vmin;
+    padding: 0.25vmin 1.1vmin;
+    border-radius: 99px;
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.55);
+    color: #f87171;
+    font-size: calc(1.75vmin * var(--font-scale, 1));
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    animation: onair-pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes onair-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.7vmin;
+    pointer-events: auto;
+  }
+  .tb-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5vmin;
+    height: 3.8vmin;
+    padding: 0 1.2vmin;
+    border-radius: 1vmin;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--dim);
+    font-size: calc(1.75vmin * var(--font-scale, 1));
+    font-weight: 600;
+    transition: background 0.18s, color 0.18s;
+  }
+  .tb-btn:hover,
+  .tb-btn:active {
+    background: rgba(255, 255, 255, 0.14);
+    color: var(--text);
+  }
+  .tb-mode {
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
   }
   .edit-fab {
     position: fixed;
