@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { AudioLines, Disc3, Loader2, Music, Pause, Play, SkipBack, SkipForward, SlidersHorizontal } from '@lucide/svelte';
+  import { Loader2, MicVocal, Music, Pause, Play, SkipBack, SkipForward } from '@lucide/svelte';
   import { buzz, conn } from '../conn.svelte';
   import SpectrumCanvas, { type VisualizerMode } from '../SpectrumCanvas.svelte';
-  import type { AudioSpectrum, MediaNow, WidgetDef } from '../types';
+  import type { AudioSpectrum, MediaLyrics, MediaNow, WidgetDef } from '../types';
 
   let { def }: { def: WidgetDef } = $props();
 
@@ -12,72 +12,94 @@
   const spec = $derived(conn.data['audio.spectrum'] as AudioSpectrum | undefined);
   const media = $derived(conn.data['media.now'] as MediaNow | null | undefined);
 
-  const PALETTES: { id: string; label: string; c1: string; c2: string }[] = [
-    { id: 'cover', label: 'Album', c1: '#38bdf8', c2: '#ec4899' },
-    { id: 'theme', label: 'Theme', c1: 'var(--accent)', c2: '#a855f7' },
-    { id: 'neon', label: 'Neon', c1: '#00e5ff', c2: '#ec4899' },
-    { id: 'sunset', label: 'Sunset', c1: '#f97316', c2: '#f43f5e' },
-    { id: 'emerald', label: 'Mint', c1: '#34d399', c2: '#06b6d4' },
-    { id: 'gold', label: 'Gold', c1: '#fbbf24', c2: '#ef4444' },
+  const PALETTES: Record<string, { c1: string; c2: string }> = {
+    sunset: { c1: '#f97316', c2: '#ec4899' },
+    cover: { c1: '#38bdf8', c2: '#ec4899' },
+    theme: { c1: 'var(--accent)', c2: '#a855f7' },
+    neon: { c1: '#00e5ff', c2: '#ec4899' },
+    emerald: { c1: '#34d399', c2: '#06b6d4' },
+    gold: { c1: '#fbbf24', c2: '#ef4444' },
+  };
+
+  const VALID_MODES: VisualizerMode[] = [
+    'neon-ring',
+    'orb',
+    'both',
+    'mirror',
+    'bars',
+    'wave',
+    'aurora',
+    'particles',
+    'glow',
   ];
 
-  const MODES: { id: VisualizerMode; label: string }[] = [
-    { id: 'both', label: 'Studio' },
-    { id: 'mirror', label: 'Mirror' },
-    { id: 'bars', label: 'Bars' },
-    { id: 'wave', label: 'Wave' },
-    { id: 'orb', label: 'Orb' },
-  ];
+  // All visualizer style & behavior options come strictly from widget settings (Editor / TouchEditor).
+  const mode = $derived.by<VisualizerMode>(() => {
+    const raw = def.config?.mode as VisualizerMode | undefined;
+    if (raw && VALID_MODES.includes(raw)) return raw === 'glow' ? 'orb' : raw;
+    return 'neon-ring';
+  });
+  const sensitivity = $derived.by(() => {
+    const n = Number(def.config?.sensitivity);
+    return Number.isFinite(n) && n > 0 ? Math.min(3, Math.max(0.5, n)) : 1.35;
+  });
+  const paletteId = $derived((def.config?.palette as string) || 'sunset');
+  const showCoverBg = $derived(def.config?.coverBackground !== false);
+  const showMiniMonitor = $derived(def.config?.miniMonitor !== false);
 
-  let mode = $state<VisualizerMode>('mirror');
-  let sensitivity = $state(1.25);
-  let paletteId = $state('cover');
-  let showControls = $state(false);
-  let showMiniMonitor = $state(true);
-  let showCoverBg = $state(true);
-  let busyTransport = $state<string | null>(null);
-
-  function saveVisPrefs() {
-    try {
-      localStorage.setItem(
-        `streamphone.vis.${def.id}`,
-        JSON.stringify({ mode, sensitivity, paletteId, showMiniMonitor, showCoverBg }),
-      );
-    } catch {
-      /* ignore */
-    }
-  }
+  // Lyrics can be enabled by default in widget settings OR toggled quickly from the bottom dock.
+  let lyricsOverride = $state<boolean | null>(null);
+  const showLyrics = $derived(lyricsOverride ?? def.config?.showLyrics === true);
 
   $effect(() => {
-    let loaded = false;
-    try {
-      const raw = localStorage.getItem(`streamphone.vis.${def.id}`);
-      if (raw) {
-        const p = JSON.parse(raw);
-        if (p.mode) mode = p.mode;
-        if (typeof p.sensitivity === 'number' && p.sensitivity > 0) sensitivity = p.sensitivity;
-        if (typeof p.paletteId === 'string') paletteId = p.paletteId;
-        if (typeof p.showMiniMonitor === 'boolean') showMiniMonitor = p.showMiniMonitor;
-        if (typeof p.showCoverBg === 'boolean') showCoverBg = p.showCoverBg;
-        loaded = true;
-      }
-    } catch {
-      /* ignore */
+    if (!showLyrics) return;
+    return conn.subscribe('media.lyrics');
+  });
+  const lyrics = $derived(conn.data['media.lyrics'] as MediaLyrics | undefined);
+
+  // Smoothly interpolate playback position between 1-second SMTC updates so karaoke lines stay locked.
+  let anchorPosMs = $state(0);
+  let anchorAt = $state(Date.now());
+  let livePosMs = $state(0);
+
+  $effect(() => {
+    anchorPosMs = media?.positionMs ?? 0;
+    anchorAt = Date.now();
+    livePosMs = anchorPosMs;
+  });
+
+  $effect(() => {
+    if (!showLyrics || !media?.playing) return;
+    const timer = setInterval(() => {
+      livePosMs = anchorPosMs + (Date.now() - anchorAt);
+    }, 180);
+    return () => clearInterval(timer);
+  });
+
+  const activeLyricIdx = $derived.by(() => {
+    if (!lyrics?.synced || lyrics.lines.length === 0) return -1;
+    let idx = -1;
+    for (let i = 0; i < lyrics.lines.length; i++) {
+      if (lyrics.lines[i].timeMs <= livePosMs + 250) idx = i;
+      else break;
     }
-    if (loaded) return;
-    const cfgMode = def.config?.mode;
-    if (cfgMode === 'bars' || cfgMode === 'wave' || cfgMode === 'both' || cfgMode === 'glow' || cfgMode === 'mirror' || cfgMode === 'orb') {
-      mode = cfgMode === 'glow' ? 'orb' : cfgMode;
-    }
-    const cfgSens = Number(def.config?.sensitivity);
-    if (Number.isFinite(cfgSens) && cfgSens > 0) sensitivity = cfgSens;
-    if (def.config?.miniMonitor === false) showMiniMonitor = false;
-    if (def.config?.coverBackground === false) showCoverBg = false;
+    return idx;
+  });
+
+  const visibleLyricLines = $derived.by(() => {
+    if (!lyrics?.synced || lyrics.lines.length === 0) return [];
+    const cur = Math.max(0, activeLyricIdx);
+    const start = Math.max(0, cur - 1);
+    const end = Math.min(lyrics.lines.length, cur + 3);
+    return lyrics.lines.slice(start, end).map((line, offset) => ({
+      ...line,
+      state: start + offset === activeLyricIdx ? 'active' : start + offset < activeLyricIdx ? 'past' : 'next',
+    }));
   });
 
   const coverUrl = $derived(media?.art ? `/art/${media.art}` : null);
   const hasCoverBg = $derived(showCoverBg && !!coverUrl);
-  const activePalette = $derived(PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0]);
+  const activePalette = $derived(PALETTES[paletteId] ?? PALETTES.sunset);
   const barColor = $derived(
     paletteId === 'theme' ? ((def.config?.color as string) || activePalette.c1) : activePalette.c1,
   );
@@ -85,18 +107,37 @@
     paletteId === 'theme' ? ((def.config?.secondaryColor as string) || activePalette.c2) : activePalette.c2,
   );
   const peakNorm = $derived(spec?.active ? Math.min(1, (spec.peak ?? 0) * sensitivity) : 0);
-  const peakPct = $derived(Math.round(peakNorm * 100));
   const progress = $derived(
-    media && media.durationMs > 0 ? Math.min(100, (media.positionMs / media.durationMs) * 100) : 0,
+    media && media.durationMs > 0 ? Math.min(100, (livePosMs / media.durationMs) * 100) : 0,
   );
+
+  let busyTransport = $state<string | null>(null);
+
+  function clock(ms: number) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
 
   async function transport(cmd: 'media.prev' | 'media.play_pause' | 'media.next') {
     if (busyTransport) return;
     buzz();
     busyTransport = cmd;
-    const minWait = new Promise((r) => setTimeout(r, 220));
+    const minWait = new Promise((r) => setTimeout(r, 200));
     await Promise.all([conn.action({ do: cmd }), minWait]);
     busyTransport = null;
+  }
+
+  function onSeek(e: MouseEvent) {
+    if (!media || media.durationMs <= 0) return;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    buzz();
+    conn.action({ do: 'media.seek', position_ms: Math.round(ratio * media.durationMs) });
+  }
+
+  function toggleLyrics() {
+    buzz();
+    lyricsOverride = !showLyrics;
   }
 </script>
 
@@ -104,92 +145,6 @@
   {#if hasCoverBg && coverUrl}
     <img class="cover-backdrop" src={coverUrl} alt="" aria-hidden="true" />
     <div class="cover-scrim" aria-hidden="true"></div>
-  {/if}
-
-  <div class="head">
-    <span class="label">
-      <AudioLines size="2.4vmin" />
-      <span>Audio Visualizer</span>
-      {#if spec?.active}
-        <span class="live-pill"><i class="dot"></i>{peakPct}%</span>
-      {/if}
-    </span>
-    <div class="actions">
-      <div class="mode-seg" role="group" aria-label="Visualizer mode">
-        {#each MODES as m (m.id)}
-          <button
-            class:on={mode === m.id}
-            onclick={() => {
-              buzz();
-              mode = m.id;
-              saveVisPrefs();
-            }}
-          >
-            {m.label}
-          </button>
-        {/each}
-      </div>
-      <button
-        class="chip icon"
-        class:on={showMiniMonitor}
-        aria-label="Toggle Mini Monitor"
-        title="Toggle Now Playing Mini Monitor"
-        onclick={() => {
-          buzz();
-          showMiniMonitor = !showMiniMonitor;
-          saveVisPrefs();
-        }}
-      >
-        <Disc3 size="2.2vmin" />
-      </button>
-      <button
-        class="chip icon"
-        class:on={showControls}
-        aria-label="Visualizer settings"
-        onclick={() => {
-          buzz();
-          showControls = !showControls;
-        }}
-      >
-        <SlidersHorizontal size="2.2vmin" />
-      </button>
-    </div>
-  </div>
-
-  {#if showControls}
-    <div class="ctrl-panel">
-      <div class="ctrl">
-        <span>Gain {sensitivity.toFixed(1)}×</span>
-        <input type="range" min="0.5" max="3" step="0.1" bind:value={sensitivity} onchange={saveVisPrefs} />
-        <button
-          class="bg-toggle"
-          class:on={showCoverBg}
-          onclick={() => {
-            buzz();
-            showCoverBg = !showCoverBg;
-            saveVisPrefs();
-          }}
-        >
-          Cover BG
-        </button>
-      </div>
-      <div class="palettes">
-        {#each PALETTES as p (p.id)}
-          <button
-            class="pal-btn"
-            class:on={paletteId === p.id}
-            onclick={() => {
-              buzz();
-              paletteId = p.id;
-              saveVisPrefs();
-            }}
-          >
-            <i class="sw" style="background:linear-gradient(135deg,{p.c1},{p.c2})"></i>
-            {p.label}
-          </button>
-        {/each}
-      </div>
-    </div>
   {/if}
 
   <div class="stage">
@@ -201,65 +156,113 @@
       {secondaryColor}
       coverArtUrl={coverUrl}
       autoColor={paletteId === 'cover'}
-      hasCoverCenter={mode === 'orb' && !!coverUrl}
+      hasCoverCenter={(mode === 'orb' || mode === 'neon-ring') && !!coverUrl && !showLyrics}
       showIdle={!media}
     />
 
-    {#if mode === 'orb' && coverUrl}
+    {#if (mode === 'orb' || mode === 'neon-ring') && coverUrl && !showLyrics}
       <div
         class="orb-cover"
         class:spinning={media?.playing}
-        style="transform:translate(-50%,-50%) scale({(1 + peakNorm * 0.06).toFixed(3)})"
+        class:ring={mode === 'neon-ring'}
+        style="transform:translate(-50%,-50%) scale({(1 + peakNorm * 0.08).toFixed(3)})"
       >
         <img src={coverUrl} alt="" />
       </div>
     {/if}
 
+    {#if showLyrics && media}
+      <div class="lyrics-layer" class:with-dock={showMiniMonitor}>
+        {#if lyrics?.synced && visibleLyricLines.length > 0}
+          <div class="lrc-synced">
+            {#each visibleLyricLines as line (line.timeMs + line.text)}
+              <div class="lrc-line {line.state}">{line.text || '♪'}</div>
+            {/each}
+          </div>
+        {:else if lyrics?.available && lyrics.plain}
+          <div class="lrc-plain">{lyrics.plain}</div>
+        {:else if lyrics && !lyrics.available}
+          <div class="lrc-empty">No synced lyrics found for “{media.title}”</div>
+        {:else}
+          <div class="lrc-empty">Searching lyrics for “{media.title}”…</div>
+        {/if}
+      </div>
+    {/if}
+
     {#if showMiniMonitor && media}
-      <div class="mini-monitor">
-        <div class="mm-art" class:playing={media.playing}>
-          {#if coverUrl}
-            <img src={coverUrl} alt="" />
-          {:else}
-            <Music size="2.6vmin" />
-          {/if}
-        </div>
-        <div class="mm-meta">
-          <div class="mm-title">{media.title || 'Now Playing'}</div>
-          <div class="mm-sub">
-            <span class="mm-artist">{media.artist || media.appName || media.app}</span>
-            {#if media.appName}
-              <span class="mm-app">{media.appName}</span>
+      <div class="dock">
+        {#if media.durationMs > 0}
+          <!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
+          <div class="dock-seek" onclick={onSeek} title="Tap to seek">
+            <div class="dock-bar"><i style="width:{progress}%"></i></div>
+          </div>
+        {/if}
+        <div class="dock-row">
+          <div class="mm-art" class:playing={media.playing}>
+            {#if coverUrl}
+              <img src={coverUrl} alt="" />
+            {:else}
+              <Music size="3vmin" />
             {/if}
           </div>
-          {#if media.durationMs > 0}
-            <div class="mm-bar"><i style="width:{progress}%"></i></div>
-          {/if}
-        </div>
-        <div class="mm-ctrl">
-          <button aria-label="Previous" disabled={busyTransport !== null} onclick={() => transport('media.prev')}>
-            {#if busyTransport === 'media.prev'}
-              <Loader2 size="2.2vmin" class="spin" />
-            {:else}
-              <SkipBack size="2.2vmin" fill="currentColor" />
-            {/if}
-          </button>
-          <button class="mm-play" aria-label="Play / Pause" disabled={busyTransport !== null} onclick={() => transport('media.play_pause')}>
-            {#if busyTransport === 'media.play_pause'}
-              <Loader2 size="2.3vmin" class="spin" />
-            {:else if media.playing}
-              <Pause size="2.3vmin" fill="currentColor" strokeWidth={0} />
-            {:else}
-              <Play size="2.3vmin" fill="currentColor" />
-            {/if}
-          </button>
-          <button aria-label="Next" disabled={busyTransport !== null} onclick={() => transport('media.next')}>
-            {#if busyTransport === 'media.next'}
-              <Loader2 size="2.2vmin" class="spin" />
-            {:else}
-              <SkipForward size="2.2vmin" fill="currentColor" />
-            {/if}
-          </button>
+          <div class="mm-meta">
+            <div class="mm-title">{media.title || 'Now Playing'}</div>
+            <div class="mm-sub">
+              <span class="mm-artist">{media.artist || media.appName || media.app}</span>
+              {#if media.durationMs > 0}
+                <span class="mm-time">{clock(livePosMs)} / {clock(media.durationMs)}</span>
+              {/if}
+            </div>
+          </div>
+          <div class="mm-ctrl">
+            <button
+              class="mm-btn lyrics-btn"
+              class:on={showLyrics}
+              aria-label="Toggle Lyrics"
+              title="Sing-along Lyrics"
+              onclick={toggleLyrics}
+            >
+              <MicVocal size="calc(3.2vmin * var(--btn-scale, 1))" />
+            </button>
+            <button
+              class="mm-btn"
+              aria-label="Previous"
+              disabled={busyTransport !== null}
+              onclick={() => transport('media.prev')}
+            >
+              {#if busyTransport === 'media.prev'}
+                <Loader2 size="calc(3.2vmin * var(--btn-scale, 1))" class="spin" />
+              {:else}
+                <SkipBack size="calc(3.4vmin * var(--btn-scale, 1))" fill="currentColor" />
+              {/if}
+            </button>
+            <button
+              class="mm-play"
+              aria-label="Play / Pause"
+              disabled={busyTransport !== null}
+              onclick={() => transport('media.play_pause')}
+            >
+              {#if busyTransport === 'media.play_pause'}
+                <Loader2 size="calc(3.6vmin * var(--btn-scale, 1))" class="spin" />
+              {:else if media.playing}
+                <Pause size="calc(3.8vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={0} />
+              {:else}
+                <Play size="calc(3.8vmin * var(--btn-scale, 1))" fill="currentColor" />
+              {/if}
+            </button>
+            <button
+              class="mm-btn"
+              aria-label="Next"
+              disabled={busyTransport !== null}
+              onclick={() => transport('media.next')}
+            >
+              {#if busyTransport === 'media.next'}
+                <Loader2 size="calc(3.2vmin * var(--btn-scale, 1))" class="spin" />
+              {:else}
+                <SkipForward size="calc(3.4vmin * var(--btn-scale, 1))" fill="currentColor" />
+              {/if}
+            </button>
+          </div>
         </div>
       </div>
     {/if}
@@ -272,7 +275,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    padding: 2vmin 2.4vmin;
+    padding: 0;
   }
   .vis.has-cover {
     --text: #fff;
@@ -286,7 +289,7 @@
     width: 124%;
     height: 124%;
     object-fit: cover;
-    filter: blur(5.5vmin) saturate(1.65) brightness(0.62);
+    filter: blur(5.5vmin) saturate(1.65) brightness(0.55);
     transform: scale(1.12);
     pointer-events: none;
     z-index: 0;
@@ -294,189 +297,34 @@
   .cover-scrim {
     position: absolute;
     inset: 0;
-    background: radial-gradient(circle at 50% 45%, rgba(8, 10, 18, 0.34), rgba(6, 8, 14, 0.78));
+    background: radial-gradient(circle at 50% 44%, rgba(8, 10, 18, 0.25), rgba(4, 6, 12, 0.82));
     pointer-events: none;
     z-index: 0;
   }
-  .head,
-  .ctrl-panel,
   .stage {
     position: relative;
     z-index: 1;
-  }
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1vmin;
-    margin-bottom: 1.1vmin;
-    flex-wrap: wrap;
-  }
-  .label {
-    display: inline-flex;
-    align-items: center;
-    min-width: 0;
-  }
-  .label > span {
-    margin-left: 0.7vmin;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .live-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45vmin;
-    margin-left: 0.9vmin;
-    padding: 0.2vmin 0.85vmin;
-    border-radius: 99px;
-    background: color-mix(in srgb, var(--ok) 22%, rgba(0, 0, 0, 0.25));
-    color: var(--ok);
-    font-size: calc(1.75vmin * var(--font-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0;
-    text-transform: none;
-    font-variant-numeric: tabular-nums;
-  }
-  .live-pill .dot {
-    width: 0.9vmin;
-    height: 0.9vmin;
-    border-radius: 50%;
-    background: var(--ok);
-    box-shadow: 0 0 0.7vmin var(--ok);
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 0.65vmin;
-    flex: none;
-  }
-  .mode-seg {
-    display: inline-flex;
-    background: rgba(12, 16, 26, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 99px;
-    padding: 0.25vmin;
-  }
-  .mode-seg button {
-    padding: 0.4vmin 1vmin;
-    border-radius: 99px;
-    font-size: calc(1.75vmin * var(--font-scale, 1));
-    font-weight: 700;
-    color: var(--dim);
-    transition: background 0.16s, color 0.16s;
-  }
-  .mode-seg button.on {
-    background: var(--accent);
-    color: #000;
-  }
-  .chip {
-    padding: 0.55vmin 0.95vmin;
-    border-radius: 99px;
-    background: rgba(12, 16, 26, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    color: var(--dim);
-    display: inline-flex;
-    align-items: center;
-  }
-  .chip.on {
-    background: var(--accent);
-    color: #000;
-    border-color: transparent;
-  }
-  .ctrl-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 0.8vmin;
-    margin-bottom: 1vmin;
-    padding: 1vmin 1.2vmin;
-    border-radius: 1.6vmin;
-    background: rgba(12, 16, 26, 0.66);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-  }
-  .ctrl {
-    display: flex;
-    align-items: center;
-    gap: 1vmin;
-    font-size: calc(2vmin * var(--font-scale, 1));
-    color: var(--dim);
-  }
-  .ctrl span {
-    white-space: nowrap;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .ctrl input {
-    flex: 1;
-    min-width: 0;
-    accent-color: var(--accent);
-  }
-  .bg-toggle {
-    padding: 0.35vmin 1vmin;
-    border-radius: 99px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    color: var(--dim);
-    font-size: calc(1.75vmin * var(--font-scale, 1));
-    font-weight: 700;
-    flex: none;
-  }
-  .bg-toggle.on {
-    background: var(--accent);
-    color: #000;
-    border-color: transparent;
-  }
-  .palettes {
-    display: flex;
-    gap: 0.6vmin;
-    flex-wrap: wrap;
-  }
-  .pal-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5vmin;
-    padding: 0.4vmin 1vmin;
-    border-radius: 99px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: var(--dim);
-    font-size: calc(1.85vmin * var(--font-scale, 1));
-    font-weight: 650;
-  }
-  .pal-btn.on {
-    border-color: var(--accent);
-    color: #fff;
-  }
-  .pal-btn .sw {
-    width: 1.6vmin;
-    height: 1.6vmin;
-    border-radius: 50%;
-  }
-  .stage {
-    position: relative;
     flex: 1 1 0;
     min-height: 0;
-    border-radius: 2vmin;
-    background: radial-gradient(circle at 50% 100%, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.32));
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    padding: 0.8vmin;
     overflow: hidden;
   }
   .orb-cover {
     position: absolute;
-    top: 50%;
+    top: 46%;
     left: 50%;
-    width: min(38%, 16vmin);
+    width: min(34%, 15vmin);
     aspect-ratio: 1;
     border-radius: 50%;
     overflow: hidden;
-    border: 2px solid rgba(255, 255, 255, 0.35);
-    box-shadow: 0 0 2.6vmin rgba(0, 0, 0, 0.65);
+    border: 2px solid rgba(255, 255, 255, 0.32);
+    box-shadow: 0 0 3vmin rgba(0, 0, 0, 0.7);
     pointer-events: none;
     z-index: 2;
     transition: transform 0.1s ease-out;
+  }
+  .orb-cover.ring {
+    width: min(26%, 12.5vmin);
+    border-color: rgba(255, 255, 255, 0.2);
   }
   .orb-cover img {
     width: 100%;
@@ -487,26 +335,119 @@
   .orb-cover.spinning img {
     animation: vinyl-spin 18s linear infinite;
   }
-  .mini-monitor {
+
+  /* Sing-Along Lyrics Overlay */
+  .lyrics-layer {
     position: absolute;
-    left: 1.2vmin;
-    right: 1.2vmin;
-    bottom: 1.2vmin;
+    inset: 2vmin 3.5vmin 2vmin;
     z-index: 3;
     display: flex;
+    flex-direction: column;
+    justify-content: center;
     align-items: center;
-    gap: 1.2vmin;
-    padding: 0.9vmin 1.2vmin;
-    border-radius: 1.8vmin;
-    background: linear-gradient(180deg, rgba(22, 28, 44, 0.88), rgba(10, 14, 24, 0.9));
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0.8vmin 2.4vmin rgba(0, 0, 0, 0.5);
+    text-align: center;
+    background: radial-gradient(circle at 50% 50%, rgba(6, 8, 16, 0.62), rgba(6, 8, 16, 0.32));
+    border-radius: 2vmin;
+    padding: 2vmin 3vmin;
+    overflow: hidden;
+  }
+  .lyrics-layer.with-dock {
+    bottom: 13.5vmin;
+  }
+  .lrc-synced {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5vmin;
+    max-width: 100%;
+  }
+  .lrc-line {
+    font-size: calc(3.2vmin * var(--font-scale, 1));
+    font-weight: 600;
+    line-height: 1.24;
+    transition: opacity 0.28s ease, transform 0.28s ease, color 0.28s ease;
+    text-shadow: 0 0.3vmin 1.2vmin rgba(0, 0, 0, 0.75);
+  }
+  .lrc-line.past {
+    opacity: 0.38;
+    font-size: calc(2.5vmin * var(--font-scale, 1));
+    color: var(--dim);
+  }
+  .lrc-line.active {
+    opacity: 1;
+    font-size: calc(4.2vmin * var(--font-scale, 1));
+    font-weight: 800;
+    color: #ffffff;
+    transform: scale(1.03);
+    text-shadow: 0 0 2.4vmin color-mix(in srgb, var(--accent) 65%, transparent), 0 0.3vmin 1.2vmin rgba(0, 0, 0, 0.85);
+  }
+  .lrc-line.next {
+    opacity: 0.56;
+    font-size: calc(2.8vmin * var(--font-scale, 1));
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .lrc-plain {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    font-size: calc(2.6vmin * var(--font-scale, 1));
+    line-height: 1.55;
+    color: rgba(255, 255, 255, 0.9);
+    scrollbar-width: none;
+  }
+  .lrc-plain::-webkit-scrollbar {
+    display: none;
+  }
+  .lrc-empty {
+    font-size: calc(2.4vmin * var(--font-scale, 1));
+    color: var(--dim);
+  }
+
+  /* Upgraded Bottom Playback Dock */
+  .dock {
+    position: absolute;
+    left: 1.6vmin;
+    right: 1.6vmin;
+    bottom: 1.6vmin;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    border-radius: 2.2vmin;
+    background: linear-gradient(180deg, rgba(20, 25, 38, 0.86), rgba(10, 13, 22, 0.92));
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1vmin 2.8vmin rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+  .dock-seek {
+    padding: 0.6vmin 1.6vmin 0.2vmin;
+    cursor: pointer;
+  }
+  .dock-bar {
+    height: 0.65vmin;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+  }
+  .dock-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent), #a855f7);
+    transition: width 0.25s linear;
+  }
+  .dock-row {
+    display: flex;
+    align-items: center;
+    gap: 1.4vmin;
+    padding: 1vmin 1.5vmin 1.2vmin;
   }
   .mm-art {
-    width: 6.2vmin;
-    height: 6.2vmin;
+    width: 7.4vmin;
+    height: 7.4vmin;
     flex: none;
-    border-radius: 1.2vmin;
+    border-radius: 1.4vmin;
     overflow: hidden;
     background: rgba(255, 255, 255, 0.08);
     display: grid;
@@ -521,17 +462,13 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    display: block;
   }
   .mm-meta {
     flex: 1;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25vmin;
   }
   .mm-title {
-    font-size: calc(2.35vmin * var(--font-scale, 1));
+    font-size: calc(2.7vmin * var(--font-scale, 1));
     font-weight: 700;
     color: #fff;
     white-space: nowrap;
@@ -541,73 +478,65 @@
   .mm-sub {
     display: flex;
     align-items: center;
-    gap: 0.7vmin;
-    min-width: 0;
+    gap: 1vmin;
+    margin-top: 0.25vmin;
+    font-size: calc(2.05vmin * var(--font-scale, 1));
+    color: var(--dim);
   }
   .mm-artist {
-    font-size: calc(1.95vmin * var(--font-scale, 1));
-    color: rgba(255, 255, 255, 0.74);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .mm-app {
+  .mm-time {
     flex: none;
-    font-size: calc(1.55vmin * var(--font-scale, 1));
-    font-weight: 700;
-    padding: 0.1vmin 0.65vmin;
-    border-radius: 99px;
-    background: rgba(255, 255, 255, 0.14);
-    color: rgba(255, 255, 255, 0.85);
-  }
-  .mm-bar {
-    height: 0.45vmin;
-    border-radius: 99px;
-    background: rgba(255, 255, 255, 0.2);
-    overflow: hidden;
-    margin-top: 0.35vmin;
-  }
-  .mm-bar i {
-    display: block;
-    height: 100%;
-    border-radius: 99px;
-    background: var(--accent);
-    transition: width 0.4s linear;
+    font-size: calc(1.85vmin * var(--font-scale, 1));
+    color: var(--mute);
+    font-variant-numeric: tabular-nums;
   }
   .mm-ctrl {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 0.5vmin;
+    gap: 1vmin;
     flex: none;
   }
-  .mm-ctrl button {
-    width: 4.6vmin;
-    height: 4.6vmin;
+  .mm-btn {
+    width: calc(6.4vmin * var(--btn-scale, 1));
+    height: calc(6.4vmin * var(--btn-scale, 1));
     border-radius: 50%;
+    background: rgba(255, 255, 255, 0.09);
+    color: #fff;
     display: grid;
     place-items: center;
-    color: #fff;
-    background: rgba(255, 255, 255, 0.1);
     transition: transform 0.16s, background 0.16s;
   }
-  .mm-ctrl button:active {
+  .mm-btn:active {
+    transform: scale(0.88);
+    background: rgba(255, 255, 255, 0.2);
+  }
+  .lyrics-btn.on {
+    background: var(--accent);
+    color: #000;
+  }
+  .mm-play {
+    width: calc(7.8vmin * var(--btn-scale, 1));
+    height: calc(7.8vmin * var(--btn-scale, 1));
+    border-radius: 50%;
+    background: #ffffff;
+    color: #090b10;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0.4vmin 1.6vmin rgba(0, 0, 0, 0.45);
+    transition: transform 0.18s var(--spring);
+  }
+  .mm-play:active {
     transform: scale(0.9);
   }
-  .mm-ctrl .mm-play {
-    background: #fff;
-    color: #0b0e14;
-  }
-  .mm-ctrl :global(.spin) {
-    animation: spin 0.75s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
+  :global(.spin) {
+    animation: vinyl-spin 0.9s linear infinite;
   }
   @keyframes vinyl-spin {
-    to {
-      transform: rotate(360deg);
-    }
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
   }
 </style>

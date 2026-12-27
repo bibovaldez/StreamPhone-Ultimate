@@ -249,6 +249,7 @@ async fn media_loop(app: Arc<App>) {
     let mut track_key = String::new();
     let mut art_id: Option<String> = None;
     let mut art_retries = 0u8;
+    let mut lyrics_key = String::new();
 
     loop {
         // Wake early after an action so the phone sees its effect right away.
@@ -264,12 +265,16 @@ async fn media_loop(app: Arc<App>) {
             }
         }
 
-        if !app.hub.has_subscribers(MEDIA_NOW) {
+        let need_media = app.hub.has_subscribers(MEDIA_NOW);
+        let need_lyrics = app.hub.has_subscribers(crate::lyrics::MEDIA_LYRICS);
+
+        if !need_media && !need_lyrics {
             if art_id.is_some() {
                 track_key.clear();
                 art_id = None;
                 *app.art.lock().unwrap() = None;
             }
+            lyrics_key.clear();
             continue;
         }
         let mut media = match spawn_blocking(platform::media_now).await {
@@ -289,7 +294,7 @@ async fn media_loop(app: Arc<App>) {
                 art_retries = 5;
             }
             // Players often publish the cover a moment after the title changes.
-            if art_id.is_none() && art_retries > 0 {
+            if need_media && art_id.is_none() && art_retries > 0 {
                 art_retries -= 1;
                 if let Ok(Ok(Some(bytes))) = spawn_blocking(platform::media_art).await {
                     let mut hasher = DefaultHasher::new();
@@ -301,15 +306,36 @@ async fn media_loop(app: Arc<App>) {
                 }
             }
             now.art = art_id.clone();
+
+            if need_lyrics && lyrics_key != track_key && !now.title.trim().is_empty() {
+                lyrics_key = track_key.clone();
+                let app_clone = app.clone();
+                let fetch_key = track_key.clone();
+                let title = now.title.clone();
+                let artist = now.artist.clone();
+                let dur = now.duration_ms;
+                tokio::spawn(async move {
+                    let res = spawn_blocking(move || crate::lyrics::fetch_blocking(&fetch_key, &title, &artist, dur))
+                        .await
+                        .unwrap_or_else(|_| crate::lyrics::empty("", "", ""));
+                    app_clone.hub.publish(crate::lyrics::MEDIA_LYRICS, &res);
+                });
+            }
         } else {
             if art_id.is_some() {
                 *app.art.lock().unwrap() = None;
             }
             track_key.clear();
             art_id = None;
+            if need_lyrics && !lyrics_key.is_empty() {
+                lyrics_key.clear();
+                app.hub.publish(crate::lyrics::MEDIA_LYRICS, &crate::lyrics::empty("", "", ""));
+            }
         }
 
-        app.hub.publish(MEDIA_NOW, &media);
+        if need_media {
+            app.hub.publish(MEDIA_NOW, &media);
+        }
     }
 }
 

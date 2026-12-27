@@ -445,6 +445,21 @@ export interface MediaNow {
   sessions?: MediaSessionInfo[];
 }
 
+export interface LyricLine {
+  timeMs: number;
+  text: string;
+}
+
+export interface MediaLyrics {
+  trackKey: string;
+  title: string;
+  artist: string;
+  synced: boolean;
+  lines: LyricLine[];
+  plain?: string | null;
+  available: boolean;
+}
+
 export interface Volume {
   level: number;
   muted: boolean;

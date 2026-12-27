@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AudioSpectrum } from './types';
 
-  export type VisualizerMode = 'both' | 'bars' | 'mirror' | 'wave' | 'glow' | 'orb';
+  export type VisualizerMode = 'neon-ring' | 'orb' | 'both' | 'mirror' | 'bars' | 'wave' | 'aurora' | 'particles' | 'glow';
 
   let {
     spec = null,
@@ -45,6 +45,19 @@
   let isActive = false;
   let phase = 0;
   let wakeLoop: (() => void) | null = null;
+
+  interface Particle {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    r: number;
+    life: number;
+    maxLife: number;
+    hollow: boolean;
+    hueMix: number;
+  }
+  const particles: Particle[] = [];
 
   let resolvedPrimary = '#00e5ff';
   let resolvedSecondary = '#a855f7';
@@ -534,6 +547,184 @@
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.globalAlpha = isActive ? 0.98 : 0.3;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // 5. Neon Ring + Ember Particle Burst mode ('neon-ring')
+      if (activeMode === 'neon-ring') {
+        const cx = width / 2;
+        const cy = height * 0.46;
+        const minDim = Math.min(width, height);
+        const baseR = minDim * (0.27 + bass * 0.045);
+        const pts = 96;
+
+        // Spawn ember/spark particles from the ring on energy peaks
+        const spawnCount = isActive ? Math.floor(1 + (bass + smoothPeak) * 4.5) : Math.random() < 0.15 ? 1 : 0;
+        for (let s = 0; s < spawnCount && particles.length < 75; s++) {
+          // Bias some sparks toward the top crown (-PI/2) like the classic neon ring burst
+          const topBias = Math.random() < 0.42;
+          const angle = topBias
+            ? -Math.PI / 2 + (Math.random() - 0.5) * 0.75
+            : Math.random() * Math.PI * 2;
+          const speed = (18 + Math.random() * 44) * (0.55 + bass * 1.4);
+          particles.push({
+            x: cx + Math.cos(angle) * baseR,
+            y: cy + Math.sin(angle) * baseR,
+            vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 14,
+            vy: Math.sin(angle) * speed - (topBias ? 18 : 6),
+            r: 1.5 + Math.random() * 3.2,
+            life: 0,
+            maxLife: 0.7 + Math.random() * 1.1,
+            hollow: Math.random() < 0.45,
+            hueMix: Math.random(),
+          });
+        }
+
+        // Update & render floating ember particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.985;
+          p.vy *= 0.985;
+          const alpha = (1 - p.life / p.maxLife) * (isActive ? 0.9 : 0.4);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          const pColor = p.hueMix < 0.5 ? c1 : c2;
+          if (p.hollow) {
+            ctx.strokeStyle = pColor;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = pColor;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        const ringGrad = ctx.createLinearGradient(cx - baseR, cy + baseR, cx + baseR, cy - baseR);
+        ringGrad.addColorStop(0, c2);
+        ringGrad.addColorStop(0.55, c1);
+        ringGrad.addColorStop(1, '#fbbf24');
+
+        const buildRing = (ampScale: number) => {
+          ctx.beginPath();
+          for (let i = 0; i <= pts; i++) {
+            const t = i / pts;
+            const angle = -Math.PI / 2 + t * Math.PI * 2;
+            const bIdx = Math.floor(((i % pts) / pts) * BAR_COUNT);
+            const wIdx = Math.floor(((i % pts) / pts) * WAVE_COUNT);
+            // Crown burst emphasis near top of circle (-PI/2) + smooth radial ripple everywhere
+            const distFromTop = Math.min(t, 1 - t);
+            const crown = Math.exp(-Math.pow(distFromTop * 11, 2));
+            const spike =
+              (smoothWave[wIdx] * 0.65 + smoothBars[bIdx] * 0.75) *
+              (0.28 + crown * 1.45) *
+              minDim *
+              0.16 *
+              ampScale;
+            const r = baseR + (isActive ? spike : Math.sin(phase * 2 + i * 0.35) * 1.6);
+            const px = cx + Math.cos(angle) * r;
+            const py = cy + Math.sin(angle) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        };
+
+        // Soft outer neon halo
+        buildRing(1.0);
+        ctx.strokeStyle = ringGrad;
+        ctx.lineWidth = 10;
+        ctx.globalAlpha = isActive ? 0.26 + bass * 0.25 : 0.14;
+        ctx.stroke();
+
+        // Mid glow
+        buildRing(1.0);
+        ctx.strokeStyle = ringGrad;
+        ctx.lineWidth = 5;
+        ctx.globalAlpha = isActive ? 0.55 : 0.28;
+        ctx.stroke();
+
+        // Crisp neon core
+        buildRing(1.0);
+        ctx.strokeStyle = ringGrad;
+        ctx.lineWidth = 2.6;
+        ctx.globalAlpha = isActive ? 1 : 0.65;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // 6. Aurora Ribbons mode ('aurora')
+      if (activeMode === 'aurora') {
+        const layers = [
+          { color: c1, freq: 1.4, shift: 0, amp: 0.24, yBase: 0.54, alpha: 0.38 },
+          { color: c2, freq: 2.1, shift: 1.9, amp: 0.2, yBase: 0.48, alpha: 0.34 },
+          { color: '#34d399', freq: 1.7, shift: 3.6, amp: 0.16, yBase: 0.6, alpha: 0.26 },
+        ];
+        for (const layer of layers) {
+          ctx.beginPath();
+          ctx.moveTo(0, height);
+          const steps = 48;
+          for (let i = 0; i <= steps; i++) {
+            const x = (i / steps) * width;
+            const bIdx = Math.min(BAR_COUNT - 1, Math.floor((i / steps) * BAR_COUNT));
+            const energy = smoothBars[bIdx] * (isActive ? 1 : 0.12);
+            const y =
+              height * layer.yBase -
+              energy * height * layer.amp -
+              Math.sin(phase * layer.freq + i * 0.22 + layer.shift) * height * (0.04 + bass * 0.08);
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(width, height);
+          ctx.closePath();
+          const grad = ctx.createLinearGradient(0, height * 0.18, 0, height);
+          grad.addColorStop(0, layer.color);
+          grad.addColorStop(1, 'transparent');
+          ctx.globalAlpha = isActive ? layer.alpha + bass * 0.25 : 0.14;
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // 7. Galaxy Particles & Shockwaves mode ('particles')
+      if (activeMode === 'particles') {
+        const cx = width / 2;
+        const cy = height * 0.46;
+        const count = 42;
+        for (let i = 0; i < count; i++) {
+          const angle = (i / count) * Math.PI * 2 + phase * (i % 2 === 0 ? 0.22 : -0.16);
+          const bVal = smoothBars[i % BAR_COUNT];
+          const orbit = (0.14 + ((i * 37) % 100) / 140) * Math.min(width, height) * (0.62 + bVal * 0.55);
+          const px = cx + Math.cos(angle) * orbit;
+          const py = cy + Math.sin(angle) * orbit;
+          const rad = (2 + bVal * 7.5) * (isActive ? 1 : 0.55);
+          ctx.save();
+          ctx.globalAlpha = isActive ? 0.35 + bVal * 0.65 : 0.22;
+          ctx.fillStyle = i % 2 === 0 ? c1 : c2;
+          ctx.beginPath();
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        // Subtle bass shockwave ring
+        const waveR = Math.min(width, height) * (0.12 + ((phase * 0.45) % 0.42) + bass * 0.12);
+        ctx.strokeStyle = c1;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = isActive ? Math.max(0, 0.45 - ((phase * 0.45) % 0.42)) : 0.08;
+        ctx.beginPath();
+        ctx.arc(cx, cy, waveR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
       }

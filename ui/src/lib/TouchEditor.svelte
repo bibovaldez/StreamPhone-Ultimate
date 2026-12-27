@@ -849,15 +849,33 @@
             {:else if selectedWidget.type === 'visualizer'}
               <div class="sec-title" style="margin-top:2vmin">Visualizer Options</div>
               <div class="form-row">
-                <span class="lbl">Mode</span>
+                <span class="lbl">Style</span>
                 <select
-                  value={selectedWidget.config?.mode ?? 'both'}
+                  value={selectedWidget.config?.mode ?? 'neon-ring'}
                   onchange={(e) => updateWidgetConfig({ mode: (e.currentTarget as HTMLSelectElement).value })}
                 >
-                  <option value="both">Bars + Wave</option>
-                  <option value="bars">Bars</option>
-                  <option value="wave">Wave</option>
-                  <option value="glow">Reactive Glow</option>
+                  <option value="neon-ring">Neon Ring (Particles)</option>
+                  <option value="orb">Radial Orb</option>
+                  <option value="both">Studio (Bars + Wave)</option>
+                  <option value="mirror">Mirror Spectrum</option>
+                  <option value="bars">Neon Bars</option>
+                  <option value="wave">Oscilloscope Wave</option>
+                  <option value="aurora">Aurora Ribbons</option>
+                  <option value="particles">Galaxy Particles</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <span class="lbl">Color Palette</span>
+                <select
+                  value={selectedWidget.config?.palette ?? 'sunset'}
+                  onchange={(e) => updateWidgetConfig({ palette: (e.currentTarget as HTMLSelectElement).value })}
+                >
+                  <option value="sunset">Sunset (Pink / Orange)</option>
+                  <option value="cover">Album Cover Auto</option>
+                  <option value="neon">Neon (Cyan / Pink)</option>
+                  <option value="theme">Theme Accent</option>
+                  <option value="emerald">Emerald Mint</option>
+                  <option value="gold">Solar Gold</option>
                 </select>
               </div>
               <div class="form-row">
@@ -867,8 +885,32 @@
                   min="0.5"
                   max="3"
                   step="0.1"
-                  value={selectedWidget.config?.sensitivity ?? 1.2}
+                  value={selectedWidget.config?.sensitivity ?? 1.35}
                   oninput={(e) => updateWidgetConfig({ sensitivity: Number((e.currentTarget as HTMLInputElement).value) })}
+                />
+              </div>
+              <div class="form-row">
+                <span class="lbl">Cover Backdrop</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.coverBackground !== false}
+                  onchange={(e) => updateWidgetConfig({ coverBackground: (e.currentTarget as HTMLInputElement).checked })}
+                />
+              </div>
+              <div class="form-row">
+                <span class="lbl">Bottom Playback Dock</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.miniMonitor !== false}
+                  onchange={(e) => updateWidgetConfig({ miniMonitor: (e.currentTarget as HTMLInputElement).checked })}
+                />
+              </div>
+              <div class="form-row">
+                <span class="lbl">Sing-Along Lyrics</span>
+                <input
+                  type="checkbox"
+                  checked={selectedWidget.config?.showLyrics === true}
+                  onchange={(e) => updateWidgetConfig({ showLyrics: (e.currentTarget as HTMLInputElement).checked })}
                 />
               </div>
             {:else if selectedWidget.type === 'weather'}

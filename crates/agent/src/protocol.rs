@@ -451,6 +451,25 @@ pub struct MediaNow {
     pub sessions: Vec<MediaSessionInfo>,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricLine {
+    pub time_ms: u64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaLyrics {
+    pub track_key: String,
+    pub title: String,
+    pub artist: String,
+    pub synced: bool,
+    pub lines: Vec<LyricLine>,
+    pub plain: Option<String>,
+    pub available: bool,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Volume {

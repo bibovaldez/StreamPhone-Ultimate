@@ -15,6 +15,7 @@ mod editor;
 mod http;
 mod hub;
 pub mod lang;
+mod lyrics;
 mod models;
 mod notifications;
 mod pairing;

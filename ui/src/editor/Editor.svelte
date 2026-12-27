@@ -1372,15 +1372,42 @@
                 </label>
               {:else if widget.type === 'visualizer'}
                 <label class="row">
-                  <span>{t('Režim')}</span>
-                  <select value={widget.config?.mode ?? 'both'} onchange={(e) => setOption('mode', str(e), 'both')}>
-                    <option value="both">{t('Pruhy + vlna')}</option>
-                    <option value="bars">{t('Pruhy')}</option>
-                    <option value="wave">{t('Vlna')}</option>
-                    <option value="glow">{t('Záře')}</option>
+                  <span>Visualizer Style</span>
+                  <select value={widget.config?.mode ?? 'neon-ring'} onchange={(e) => setOption('mode', str(e), 'neon-ring')}>
+                    <option value="neon-ring">Neon Ring (Particles)</option>
+                    <option value="orb">Radial Orb</option>
+                    <option value="both">Studio (Bars + Wave)</option>
+                    <option value="mirror">Mirror Spectrum</option>
+                    <option value="bars">Neon Bars</option>
+                    <option value="wave">Oscilloscope Wave</option>
+                    <option value="aurora">Aurora Ribbons</option>
+                    <option value="particles">Galaxy Particles</option>
                   </select>
                 </label>
-                {@render slider(t('Citlivost'), widget.config?.sensitivity ?? 1.2, 0.5, 3, 0.1, (v) => setOption('sensitivity', v, 1.2), '×')}
+                <label class="row">
+                  <span>Color Palette</span>
+                  <select value={widget.config?.palette ?? 'sunset'} onchange={(e) => setOption('palette', str(e), 'sunset')}>
+                    <option value="sunset">Sunset (Pink / Orange)</option>
+                    <option value="cover">Album Cover Auto</option>
+                    <option value="neon">Neon (Cyan / Pink)</option>
+                    <option value="theme">Theme Accent</option>
+                    <option value="emerald">Emerald Mint</option>
+                    <option value="gold">Solar Gold</option>
+                  </select>
+                </label>
+                {@render slider(t('Citlivost'), widget.config?.sensitivity ?? 1.35, 0.5, 3, 0.1, (v) => setOption('sensitivity', v, 1.35), '×')}
+                <label class="row">
+                  <span>Album Cover Backdrop</span>
+                  <input type="checkbox" checked={widget.config?.coverBackground !== false} onchange={(e) => setOption('coverBackground', on(e), true)} />
+                </label>
+                <label class="row">
+                  <span>Bottom Playback Dock</span>
+                  <input type="checkbox" checked={widget.config?.miniMonitor !== false} onchange={(e) => setOption('miniMonitor', on(e), true)} />
+                </label>
+                <label class="row">
+                  <span>Sing-Along Lyrics (YT Music / SMTC)</span>
+                  <input type="checkbox" checked={widget.config?.showLyrics === true} onchange={(e) => setOption('showLyrics', on(e), false)} />
+                </label>
               {:else if widget.type === 'weather'}
                 <label class="row">
                   <span>{t('Jednotka teploty')}</span>
