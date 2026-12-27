@@ -134,17 +134,22 @@
         {/if}
       </div>
 
-      <div class="nk-eq" class:active={media?.playing || spec?.active} aria-hidden="true">
-        {#if visEnabled && spec?.active}
-          <SpectrumCanvas {spec} mode="bars" compact showIdle={false} primaryColor="#38bdf8" secondaryColor="#22d3ee" />
-        {:else}
-          <span class="eq-bar b1"></span>
-          <span class="eq-bar b2"></span>
-          <span class="eq-bar b3"></span>
-          <span class="eq-bar b4"></span>
-        {/if}
-      </div>
+      {#if media?.playing}
+        <span class="nk-live-pill">LIVE</span>
+      {/if}
     </div>
+
+    {#if visEnabled}
+      <div class="nk-vis-stage" aria-hidden="true">
+        <SpectrumCanvas
+          {spec}
+          mode={visMode === 'bars' ? 'both' : visMode}
+          showIdle={true}
+          primaryColor="#38bdf8"
+          secondaryColor="#a855f7"
+        />
+      </div>
+    {/if}
 
     <div
       class="seek nk-seek"
@@ -172,17 +177,17 @@
       <div class="nk-spacer"></div>
       <div class="nk-transport">
         <button class="nk-skip" aria-label={t('Předchozí')} onclick={() => tap('media.prev')}>
-          <SkipBack size="4.2vmin" strokeWidth={1.8} />
+          <SkipBack size="calc(5.2vmin * var(--btn-scale, 1))" strokeWidth={2} />
         </button>
         <button class="nk-play" aria-label={t('Přehrát / pauza')} onclick={() => tap('media.play_pause')}>
           {#if media?.playing}
-            <Pause size="4.6vmin" fill="currentColor" strokeWidth={0} />
+            <Pause size="calc(6vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={0} />
           {:else}
-            <Play size="4.6vmin" fill="currentColor" strokeWidth={1.5} />
+            <Play size="calc(6vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={1.5} />
           {/if}
         </button>
         <button class="nk-skip" aria-label={t('Další')} onclick={() => tap('media.next')}>
-          <SkipForward size="4.2vmin" strokeWidth={1.8} />
+          <SkipForward size="calc(5.2vmin * var(--btn-scale, 1))" strokeWidth={2} />
         </button>
       </div>
       <button
@@ -192,9 +197,9 @@
         onclick={() => tap('audio.mute_toggle')}
       >
         {#if volume?.muted}
-          <VolumeX size="3.6vmin" />
+          <VolumeX size="calc(4.4vmin * var(--btn-scale, 1))" />
         {:else}
-          <Volume2 size="3.6vmin" />
+          <Volume2 size="calc(4.4vmin * var(--btn-scale, 1))" />
         {/if}
       </button>
     </div>
@@ -214,13 +219,13 @@
           <span class="pb-app" style="color:{appColor}">
             {(media?.appName || media?.app || 'MEDIA').toUpperCase()}
           </span>
-          {#if visEnabled && spec?.active}
+          {#if visEnabled}
             <div class="pb-vis">
               <SpectrumCanvas
                 {spec}
                 mode={visMode}
                 compact
-                showIdle={false}
+                showIdle={true}
                 primaryColor={appColor}
                 secondaryColor="#a855f7"
               />
@@ -278,17 +283,17 @@
     <div class="pb-bottom">
       <div class="pb-transport">
         <button class="pb-skip" aria-label={t('Předchozí')} onclick={() => tap('media.prev')}>
-          <SkipBack size="4.4vmin" fill="currentColor" strokeWidth={1.5} />
+          <SkipBack size="calc(5.2vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={1.5} />
         </button>
         <button class="pb-play" aria-label={t('Přehrát / pauza')} onclick={() => tap('media.play_pause')}>
           {#if media?.playing}
-            <Pause size="4.8vmin" fill="currentColor" strokeWidth={0} />
+            <Pause size="calc(5.8vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={0} />
           {:else}
-            <Play size="4.8vmin" fill="currentColor" strokeWidth={1.5} />
+            <Play size="calc(5.8vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={1.5} />
           {/if}
         </button>
         <button class="pb-skip" aria-label={t('Další')} onclick={() => tap('media.next')}>
-          <SkipForward size="4.4vmin" fill="currentColor" strokeWidth={1.5} />
+          <SkipForward size="calc(5.2vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={1.5} />
         </button>
       </div>
 
@@ -398,17 +403,17 @@
 
     <div class="controls">
       <button aria-label={t('Předchozí')} onclick={() => tap('media.prev')}>
-        <SkipBack size="6.2vmin" fill="currentColor" strokeWidth={1.5} />
+        <SkipBack size="calc(6.8vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={1.5} />
       </button>
       <button class="main" aria-label={t('Přehrát / pauza')} onclick={() => tap('media.play_pause')}>
         {#if media?.playing}
-          <Pause size="8.6vmin" fill="currentColor" strokeWidth={0} />
+          <Pause size="calc(9.2vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={0} />
         {:else}
-          <Play size="8.6vmin" fill="currentColor" strokeWidth={1.5} />
+          <Play size="calc(9.2vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={1.5} />
         {/if}
       </button>
       <button aria-label={t('Další')} onclick={() => tap('media.next')}>
-        <SkipForward size="6.2vmin" fill="currentColor" strokeWidth={1.5} />
+        <SkipForward size="calc(6.8vmin * var(--btn-scale, 1))" fill="currentColor" strokeWidth={1.5} />
       </button>
     </div>
 
@@ -534,40 +539,36 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .nk-eq {
-    width: 6.4vmin;
-    height: 3.4vmin;
-    margin-left: 1.6vmin;
-    flex: none;
-    display: flex;
-    align-items: flex-end;
-    justify-content: flex-end;
-    gap: 0.45vmin;
-  }
-  .eq-bar {
-    width: 0.65vmin;
+  .nk-live-pill {
+    margin-left: 1.2vmin;
+    padding: 0.35vmin 1vmin;
     border-radius: 99px;
-    background: #38bdf8;
-    height: 28%;
-    opacity: 0.45;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: #38bdf8;
+    font-size: calc(1.65vmin * var(--font-scale, 1));
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    flex: none;
   }
-  .nk-eq.active .eq-bar {
-    opacity: 1;
-    animation: nk-eq-bounce 0.9s ease-in-out infinite alternate;
-  }
-  .nk-eq.active .b1 { animation-delay: 0s; height: 45%; }
-  .nk-eq.active .b2 { animation-delay: 0.2s; height: 85%; }
-  .nk-eq.active .b3 { animation-delay: 0.1s; height: 60%; }
-  .nk-eq.active .b4 { animation-delay: 0.35s; height: 100%; }
-  @keyframes nk-eq-bounce {
-    from { transform: scaleY(0.3); transform-origin: bottom; }
-    to { transform: scaleY(1); transform-origin: bottom; }
+  .nk-vis-stage {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 8.5vmin;
+    min-height: 28px;
+    margin: 0.6vmin 0;
+    border-radius: 1.6vmin;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 0.6vmin 1vmin;
+    overflow: hidden;
   }
   .nk-seek {
-    padding: 0.8vmin 0 0;
+    padding: 0.4vmin 0 0;
   }
   .nk-bar {
-    height: 0.65vmin;
+    height: 0.8vmin;
     border-radius: 99px;
     background: rgba(255, 255, 255, 0.14);
     overflow: hidden;
@@ -580,7 +581,7 @@
     transition: width 0.4s linear;
   }
   .nk-times {
-    margin-top: 0.9vmin;
+    margin-top: 0.8vmin;
     font-size: calc(2.1vmin * var(--font-scale, 1));
     color: var(--mute);
   }
@@ -591,16 +592,25 @@
   }
   .nk-spacer,
   .nk-vol-btn {
-    width: 6.4vmin;
-    height: 6.4vmin;
+    width: calc(8vmin * var(--btn-scale, 1));
+    height: calc(8vmin * var(--btn-scale, 1));
     display: grid;
     place-items: center;
     color: var(--dim);
     border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
     flex: none;
+    transition: transform 0.18s, background 0.18s;
+  }
+  .nk-spacer {
+    background: transparent;
+  }
+  .nk-vol-btn:active {
+    transform: scale(0.9);
   }
   .nk-vol-btn.muted {
     color: var(--bad);
+    background: rgba(239, 68, 68, 0.16);
   }
   .nk-transport {
     display: flex;
@@ -608,27 +618,28 @@
     gap: 2.2vmin;
   }
   .nk-skip {
-    width: 7.4vmin;
-    height: 7.4vmin;
+    width: calc(9.6vmin * var(--btn-scale, 1));
+    height: calc(9.6vmin * var(--btn-scale, 1));
     border-radius: 50%;
+    background: rgba(255, 255, 255, 0.07);
     display: grid;
     place-items: center;
-    color: var(--dim);
-    transition: transform 0.2s, color 0.2s;
+    color: var(--text);
+    transition: transform 0.2s, background 0.2s;
   }
   .nk-skip:active {
     transform: scale(0.88);
-    color: var(--text);
+    background: rgba(255, 255, 255, 0.16);
   }
   .nk-play {
-    width: 10.6vmin;
-    height: 10.6vmin;
+    width: calc(13.2vmin * var(--btn-scale, 1));
+    height: calc(13.2vmin * var(--btn-scale, 1));
     border-radius: 50%;
     background: #ffffff;
     color: #0b0b0e;
     display: grid;
     place-items: center;
-    box-shadow: 0 0.6vmin 2.4vmin rgba(0, 0, 0, 0.45);
+    box-shadow: 0 0.8vmin 2.8vmin rgba(0, 0, 0, 0.5), 0 0 2vmin rgba(255, 255, 255, 0.18);
     transition: transform 0.2s var(--spring);
   }
   .nk-play:active {
@@ -761,8 +772,8 @@
     white-space: nowrap;
   }
   .pb-vis {
-    width: 13vmin;
-    height: 2.6vmin;
+    width: 18vmin;
+    height: 3.8vmin;
     flex: none;
     margin-left: 1vmin;
   }
@@ -838,9 +849,10 @@
     flex: none;
   }
   .pb-skip {
-    width: 7.4vmin;
-    height: 7.4vmin;
+    width: calc(8.6vmin * var(--btn-scale, 1));
+    height: calc(8.6vmin * var(--btn-scale, 1));
     border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
     display: grid;
     place-items: center;
     color: var(--text);
@@ -848,11 +860,11 @@
   }
   .pb-skip:active {
     transform: scale(0.88);
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.16);
   }
   .pb-play {
-    width: 9.2vmin;
-    height: 9.2vmin;
+    width: calc(11.2vmin * var(--btn-scale, 1));
+    height: calc(11.2vmin * var(--btn-scale, 1));
     margin: 0 1.4vmin;
     border-radius: 50%;
     background: #fff;
@@ -1019,10 +1031,11 @@
     align-items: center;
   }
   .controls button {
-    width: 10.5vmin;
-    height: 10.5vmin;
+    width: calc(11.8vmin * var(--btn-scale, 1));
+    height: calc(11.8vmin * var(--btn-scale, 1));
     margin: 0 2.2vmin;
     border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
     display: grid;
     place-items: center;
     transition: transform 0.4s var(--spring), background 0.25s;

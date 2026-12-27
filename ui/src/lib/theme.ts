@@ -101,6 +101,8 @@ export interface WidgetStyle {
   border?: boolean;
   /** Per-widget font scale multiplier (0.75–1.5). Overrides theme.font.scale. */
   fontScale?: number;
+  /** Per-widget button/control scale multiplier (0.75–1.6). */
+  buttonScale?: number;
 }
 
 export interface Theme {
@@ -539,6 +541,11 @@ function clampFontScale(scale: number | undefined): number | undefined {
   return Math.round(Math.min(1.5, Math.max(0.75, scale)) * 100) / 100;
 }
 
+function clampButtonScale(scale: number | undefined): number | undefined {
+  if (scale === undefined || !Number.isFinite(scale)) return undefined;
+  return Math.round(Math.min(1.6, Math.max(0.75, scale)) * 100) / 100;
+}
+
 /** The theme as CSS variables (inline style of the element it applies to). */
 export function themeVars(theme: Theme): string {
   const { colors: c, card } = theme;
@@ -558,6 +565,7 @@ export function themeVars(theme: Theme): string {
     '--gap': `${theme.gap}vmin`,
     '--card-blur': card.blur > 0 && card.opacity < 1 ? `blur(${card.blur}vmin)` : 'none',
     '--font-scale': String(clampFontScale(theme.font.scale) ?? 1),
+    '--btn-scale': '1',
   };
   // Always both, so a page with its own theme does not inherit the flat or
   // the lifted look of the theme around it.
@@ -640,6 +648,8 @@ export function widgetVars(theme: Theme, style: WidgetStyle | undefined): string
   if (style.border !== undefined) vars['--line'] = style.border ? theme.colors.line : 'transparent';
   const fontScale = clampFontScale(style.fontScale);
   if (fontScale !== undefined) vars['--font-scale'] = String(fontScale);
+  const btnScale = clampButtonScale(style.buttonScale);
+  if (btnScale !== undefined) vars['--btn-scale'] = String(btnScale);
   return toStyle(vars);
 }
 

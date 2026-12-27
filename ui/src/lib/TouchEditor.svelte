@@ -706,6 +706,17 @@
               />
             </div>
             <div class="form-row">
+              <span class="lbl">Button Size ({Math.round((selectedWidget.style?.buttonScale ?? 1) * 100)}%)</span>
+              <input
+                type="range"
+                min="0.75"
+                max="1.6"
+                step="0.05"
+                value={selectedWidget.style?.buttonScale ?? 1}
+                oninput={(e) => updateWidgetStyle({ buttonScale: Number((e.currentTarget as HTMLInputElement).value) })}
+              />
+            </div>
+            <div class="form-row">
               <span class="lbl">Show Border</span>
               <input
                 type="checkbox"

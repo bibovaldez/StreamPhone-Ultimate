@@ -870,7 +870,10 @@
     w.config = config;
   }
 
-  function setStyle(key: 'accent' | 'text' | 'background' | 'opacity' | 'border' | 'fontScale', value: string | number | boolean | undefined) {
+  function setStyle(
+    key: 'accent' | 'text' | 'background' | 'opacity' | 'border' | 'fontScale' | 'buttonScale',
+    value: string | number | boolean | undefined,
+  ) {
     const w = widget!;
     const style: Record<string, unknown> = { ...w.style };
     if (value === undefined || value === '') delete style[key];
@@ -1330,7 +1333,8 @@
                   <span>{t('Styl přehrávače')}</span>
                   <select value={widget.config?.variant ?? 'default'} onchange={(e) => setOption('variant', str(e), 'default')}>
                     <option value="default">{t('Výchozí')}</option>
-                    <option value="phonebox">PhoneBox</option>
+                    <option value="phonebox">Studio / PhoneBox</option>
+                    <option value="nookdeck">Vinyl Visualizer</option>
                   </select>
                 </label>
                 <label class="row">
@@ -1592,6 +1596,7 @@
               </div>
               {@render slider(t('Průhlednost'), 1 - (widget.style?.opacity ?? look.card.opacity), 0, 1, 0.05, (v) => setStyle('opacity', Math.round((1 - v) * 100) / 100))}
               {@render slider('Font size', Math.round((widget.style?.fontScale ?? look.font.scale ?? 1) * 100), 75, 150, 5, (v) => setStyle('fontScale', Math.round(v) / 100), '%')}
+              {@render slider('Button size', Math.round((widget.style?.buttonScale ?? 1) * 100), 75, 160, 5, (v) => setStyle('buttonScale', Math.round(v) / 100), '%')}
               <div class="actions">
                 <button class="btn" onclick={() => delete widget.style} disabled={!widget.style}>{t('Vzhled podle motivu')}</button>
                 <button class="btn danger" onclick={removeWidget}>{t('Smazat widget')}</button>

@@ -372,8 +372,8 @@
   /* The picture on a key: by default a coloured rounded tile with a white
      glyph, like an app icon. */
   .tile {
-    width: var(--icon, 9.4vmin);
-    height: var(--icon, 9.4vmin);
+    width: calc(var(--icon, 9.4vmin) * var(--btn-scale, 1));
+    height: calc(var(--icon, 9.4vmin) * var(--btn-scale, 1));
     flex: none;
     display: grid;
     place-items: center;
