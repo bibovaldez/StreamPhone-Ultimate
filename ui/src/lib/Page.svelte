@@ -77,8 +77,13 @@
 
   function wantsFullWidth(w: WidgetDef): boolean {
     if (FULL_WIDTH_TYPES.has(w.type)) return true;
-    // Clock with status strip or embedded weather needs full width so text never truncates.
-    if (w.type === 'clock' && (w.config?.statusStrip === true || w.config?.weather === true)) return true;
+    // Clock with status strip, embedded weather, or world clocks needs full width so text never truncates.
+    if (
+      w.type === 'clock' &&
+      (w.config?.statusStrip === true || w.config?.weather === true || w.config?.showWorldClocks === true)
+    ) {
+      return true;
+    }
     return w.w / grid.cols >= 0.45;
   }
 
@@ -89,7 +94,11 @@
     if (w.type === 'deck') return '30vmin';
     if (w.type === 'taskbar') return '18vmin';
     if (w.type === 'weather') return '48vmin';
-    if (w.type === 'clock') return w.config?.statusStrip || w.config?.weather ? '34vmin' : '26vmin';
+    if (w.type === 'clock') {
+      const rich = w.config?.weather === true && w.config?.showWorldClocks === true;
+      if (rich) return '46vmin';
+      return w.config?.statusStrip || w.config?.weather || w.config?.showWorldClocks ? '36vmin' : '26vmin';
+    }
     if (w.type === 'ai-quota') return '22vmin';
     if (w.type === 'onair') return '25vmin';
     if (w.type === 'ai') return '34vmin';

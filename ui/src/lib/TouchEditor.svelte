@@ -119,7 +119,7 @@
     'scissors', 'play', 'mute', 'mic-off', 'volume-2', 'volume-1', 'search', 'sparkles', 'layers',
   ];
 
-  const FEATURED_THEMES = ['nookdeck', 'ultimate', 'amoled', 'cyberpunk', 'neon', 'glass', 'minimal', 'windows-dark', 'rgb-gaming', 'midnight', 'ocean', 'sunset', 'sakura', 'crt', 'hud'];
+  const FEATURED_THEMES = ['studio', 'ultimate', 'amoled', 'nookdeck', 'cyberpunk', 'neon', 'glass', 'minimal', 'windows-dark', 'rgb-gaming', 'midnight', 'ocean', 'sunset', 'sakura', 'crt', 'hud'];
 
   function clone<T>(v: T): T {
     return JSON.parse(JSON.stringify(v));

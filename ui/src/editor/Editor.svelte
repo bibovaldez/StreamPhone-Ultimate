@@ -707,6 +707,45 @@
 
   let pageIndex = $state(0);
   let selectedId = $state<string | null>(null);
+  const WORLD_CLOCK_PRESETS: { label: string; tz: string }[] = [
+    { label: 'NYC', tz: 'America/New_York' },
+    { label: 'LA', tz: 'America/Los_Angeles' },
+    { label: 'LDN', tz: 'Europe/London' },
+    { label: 'PAR', tz: 'Europe/Paris' },
+    { label: 'DXB', tz: 'Asia/Dubai' },
+    { label: 'SGP', tz: 'Asia/Singapore' },
+    { label: 'MNL', tz: 'Asia/Manila' },
+    { label: 'TYO', tz: 'Asia/Tokyo' },
+    { label: 'SEL', tz: 'Asia/Seoul' },
+    { label: 'SYD', tz: 'Australia/Sydney' },
+  ];
+
+  function toggleWorldClock(entry: { label: string; tz: string }) {
+    if (!widget) return;
+    const current: { label: string; tz: string }[] = Array.isArray(widget.config?.worldClocks)
+      ? [...widget.config.worldClocks]
+      : [
+          { label: 'NYC', tz: 'America/New_York' },
+          { label: 'LDN', tz: 'Europe/London' },
+          { label: 'TYO', tz: 'Asia/Tokyo' },
+        ];
+    const idx = current.findIndex((c) => c.tz === entry.tz);
+    if (idx >= 0) current.splice(idx, 1);
+    else if (current.length < 5) current.push(entry);
+    setOption('worldClocks', current, undefined);
+  }
+
+  function hasWorldClock(tz: string): boolean {
+    const current = Array.isArray(widget?.config?.worldClocks)
+      ? widget.config.worldClocks
+      : [
+          { label: 'NYC', tz: 'America/New_York' },
+          { label: 'LDN', tz: 'Europe/London' },
+          { label: 'TYO', tz: 'Asia/Tokyo' },
+        ];
+    return current.some((c: { tz: string }) => c.tz === tz);
+  }
+
   let frame = $state<HTMLIFrameElement>();
   let previewMode = $state<'auto' | 'landscape' | 'portrait'>('auto');
   let phoneW = $state(0);
@@ -1260,6 +1299,28 @@
                   <span>{t('Počasí v hodinách')}</span>
                   <input type="checkbox" checked={widget.config?.weather === true} onchange={(e) => setOption('weather', on(e), false)} />
                 </label>
+                {#if widget.config?.weather === true}
+                  <label class="row">
+                    <span>Hourly Forecast Strip</span>
+                    <input type="checkbox" checked={widget.config?.hourlyWeather !== false} onchange={(e) => setOption('hourlyWeather', on(e), true)} />
+                  </label>
+                {/if}
+                <label class="row">
+                  <span>World Clocks</span>
+                  <input type="checkbox" checked={widget.config?.showWorldClocks === true} onchange={(e) => setOption('showWorldClocks', on(e), false)} />
+                </label>
+                {#if widget.config?.showWorldClocks === true}
+                  <div class="wc-picker">
+                    {#each WORLD_CLOCK_PRESETS as wc (wc.tz)}
+                      <button
+                        type="button"
+                        class="btn"
+                        class:on={hasWorldClock(wc.tz)}
+                        onclick={() => toggleWorldClock(wc)}
+                      >{wc.label}</button>
+                    {/each}
+                  </div>
+                {/if}
                 <label class="row">
                   <span>{t('Bez rámečku')}</span>
                   <input type="checkbox" checked={widget.config?.frameless === true} onchange={(e) => setOption('frameless', on(e), false)} />
@@ -3455,6 +3516,21 @@
     margin-bottom: 8px;
   }
   .preset-tabs .btn.on {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+  }
+  .wc-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 4px 0 8px;
+  }
+  .wc-picker .btn {
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+  .wc-picker .btn.on {
     background: var(--accent);
     color: #000;
     border-color: var(--accent);

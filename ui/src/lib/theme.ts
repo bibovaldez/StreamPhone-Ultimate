@@ -138,6 +138,26 @@ const NARROW = "Bahnschrift, 'DIN Alternate', 'Roboto Condensed', sans-serif-con
 
 /** Built-in themes, as differences from `midnight`. */
 export const presets: Record<string, ThemeDef> = {
+  studio: {
+    colors: {
+      bg: '#060910',
+      card: '#0f1522',
+      cardHi: '#182236',
+      line: '#94a3b826',
+      text: '#f8fafc',
+      dim: '#94a3b8',
+      mute: '#5b6b82',
+      accent: '#38bdf8',
+      ok: '#34d399',
+      warn: '#fbbf24',
+      bad: '#f87171',
+    },
+    background: {
+      fill: 'radial-gradient(ellipse at 15% 10%, rgba(56, 189, 248, 0.14) 0%, transparent 48%), radial-gradient(ellipse at 85% 90%, rgba(99, 102, 241, 0.14) 0%, transparent 52%), #060910',
+    },
+    card: { opacity: 0.88, blur: 1.8, radius: 3.6, border: true, depth: true },
+    gap: 1.9,
+  },
   nookdeck: {
     colors: {
       bg: '#08080a',
@@ -420,7 +440,7 @@ export const presetNames = Object.keys(presets);
 
 /** The built-in themes sorted for a gallery. */
 export const presetGroups: [group: string, names: string[]][] = [
-  ['basic', ['nookdeck', 'midnight', 'graphite', 'mono', 'glass', 'paper', 'ocean', 'forest', 'sunset', 'rose', 'coffee', 'luxe']],
+  ['basic', ['studio', 'nookdeck', 'midnight', 'graphite', 'mono', 'glass', 'paper', 'ocean', 'forest', 'sunset', 'rose', 'coffee', 'luxe']],
   ['cyber', ['cyberpunk', 'hud', 'crt', 'mecha', 'terminal', 'neon', 'cyber', 'redteam', 'blueteam']],
   ['anime', ['sakura', 'manga', 'twilight', 'citypop']],
   ['cozy', ['cotton', 'lavender', 'sage', 'peach', 'nightsky', 'candy']],
